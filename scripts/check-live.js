@@ -1,6 +1,6 @@
 // Opens a published copy of the game in two browsers, hosts in one and joins
 // from the other, through the same meeting point real players use.
-//   node scripts/check-live.js https://someone.github.io/pigeon/
+//   node scripts/check-live.js https://someone.github.io/pigeons-are-not-real/
 // Needs playwright-core and Chrome; the website workflow runs it after each deploy.
 import { chromium } from 'playwright-core';
 

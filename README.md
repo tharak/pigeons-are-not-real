@@ -4,7 +4,7 @@ A third-person shooter for the browser where every player is a pigeon, hidden in
 ordinary ones on a city rooftop. Find the other players and shoot them. Shoot an innocent bird
 and you lose points, and the flock runs from you for a few seconds, which shows everyone where you are.
 
-**Play: https://tharak.github.io/pigeon/**
+**Play: https://tharak.github.io/pigeons-are-not-real/**
 
 ## Play with friends
 
