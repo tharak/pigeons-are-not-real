@@ -1,9 +1,8 @@
-// Short-lived things: feathers, sparks, glows and laser beams.
+// Short-lived things: feathers, sparks and glows.
 import * as THREE from 'three';
 import { canvasTexture } from './geo.js';
 
 const MAX = 220;
-export const BEAM_TIME = 0.45;
 
 export class Effects {
   constructor(scene) {
@@ -26,22 +25,11 @@ export class Effects {
       g.fillStyle = r;
       g.fillRect(0, 0, 64, 64);
     });
-    this.flashes = Array.from({ length: 6 }, () => {
+    this.flashes = Array.from({ length: 12 }, () => {
       const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: glow, blending: THREE.AdditiveBlending, depthWrite: false }));
       s.visible = false;
       scene.add(s);
       return { s, t: 0 };
-    });
-    const rod = (r) => new THREE.CylinderGeometry(r, r * 0.6, 1, 10, 1, true).rotateX(Math.PI / 2).translate(0, 0, 0.5);
-    // drawn from the outside in
-    const layers = [[0.16, 0x2f8dff, 0.3], [0.09, 0x58ccff, 0.65], [0.042, 0xffffff, 1]].map(([r, color, opacity]) =>
-      [rod(r), new THREE.MeshBasicMaterial({ color, opacity, transparent: true, depthWrite: false, toneMapped: false })]);
-    this.beams = Array.from({ length: 8 }, () => {
-      const m = new THREE.Group();
-      m.add(...layers.map(([g, mat], i) => Object.assign(new THREE.Mesh(g, mat), { renderOrder: i + 1 })));
-      m.visible = false;
-      scene.add(m);
-      return { m, t: 0 };
     });
   }
 
@@ -72,14 +60,6 @@ export class Effects {
     f.s.visible = true;
   }
 
-  /** A laser from mouth(), which is asked again each frame, to a fixed point. */
-  beam(mouth, to) {
-    const q = this.beams.reduce((m, n) => (m.t < n.t ? m : n));
-    Object.assign(q, { t: BEAM_TIME, mouth, to });
-    q.m.visible = true;
-    this.flash(...to, BEAM_TIME, 0.55);
-  }
-
   update(dt) {
     this.bits = this.bits.filter((p) => (p.t -= dt) > 0);
     const { o, mesh } = this;
@@ -101,15 +81,5 @@ export class Effects {
     mesh.instanceMatrix.needsUpdate = true;
     mesh.instanceColor.needsUpdate = true;
     for (const f of this.flashes) if (f.s.visible && (f.t -= dt) <= 0) f.s.visible = false;
-    for (const q of this.beams) {
-      if (!q.m.visible) continue;
-      q.t -= dt;
-      if (q.t <= 0) { q.m.visible = false; continue; }
-      const [x, y, z] = q.mouth(), age = BEAM_TIME - q.t;
-      const wide = Math.min(1, q.t / 0.16) * (1 + Math.sin(age * 90) * 0.18);
-      q.m.position.set(x, y, z);
-      q.m.lookAt(...q.to);
-      q.m.scale.set(wide, wide, Math.hypot(q.to[0] - x, q.to[1] - y, q.to[2] - z) * Math.min(1, age / 0.05 + 0.2));
-    }
   }
 }

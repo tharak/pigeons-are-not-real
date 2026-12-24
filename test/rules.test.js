@@ -31,9 +31,11 @@ function duel({ npcs = 0 } = {}) {
   a.pigeon.cool = b.pigeon.cool = 0;
   return { g, a, b };
 }
+const land = (g) => { while (g.bolts.length) g.moveBolts(); }; // the shots arrive while everyone stands still
 const fireAt = (g, pl, o, charge = 1) => {
   pl.pigeon.charge = charge;
   g.command(pl.id, { ...still, f: true, ...aimAt(pl.pigeon, o) });
+  land(g);
 };
 
 test('shooting the other player scores and does not scare the flock', () => {
@@ -62,7 +64,7 @@ test('the flock clears out around the culprit for some seconds, then settles', (
   put(b.pigeon, -25, 14);
   const flock = [];
   for (let i = 0; i < 12; i++) flock.push(g.addNpc(2 + Math.sin(i) * 3, Math.cos(i) * 3));
-  const victim = g.addNpc(8, 0);
+  const victim = g.addNpc(7.9, 1.25); // with a clear line of fire
   const mean = () => flock.reduce((s, p) => s + dist2d(p.x, p.z, a.pigeon.x, a.pigeon.z), 0) / flock.length;
   const before = mean();
   fireAt(g, a, victim);
@@ -129,6 +131,7 @@ test('the laser reaches farther the longer it is charged', () => {
     put(b.pigeon, -4 + dist, -12);
     for (let i = 0; i < Math.round(seconds * C.TICK_RATE); i++) g.command('a', { ...still, h: true });
     g.command('a', { ...still, f: true, ...aimAt(a.pigeon, b.pigeon) });
+    land(g);
     return a.kills;
   };
   assert.equal(shootFrom(5, 0), 1, 'a tap reaches a neighbour');
@@ -137,6 +140,66 @@ test('the laser reaches farther the longer it is charged', () => {
   assert.equal(shootFrom(15, 0.6), 1);
   assert.equal(shootFrom(30, 0.6), 0);
   assert.equal(shootFrom(30, C.CHARGE_TIME), 1, 'a full charge does');
+});
+
+test('a shot takes time to arrive, so a runner is hit only by aiming ahead', () => {
+  const shootAt = (lead) => {
+    const { g, a, b } = duel();
+    put(a.pigeon, -4, -12);
+    put(b.pigeon, 11, -12);
+    Object.assign(b.pigeon, { yaw: 0, speed: C.RUN_SPEED });
+    a.pigeon.charge = 1;
+    const mark = { ...b.pigeon, z: b.pigeon.z + lead };
+    g.command('a', { ...still, f: true, ...aimAt(a.pigeon, mark) });
+    let ticks = 0;
+    while (g.bolts.length) {
+      g.command('b', { ...still, m: 0, r: true });
+      g.step();
+      ticks++;
+    }
+    return { hit: a.kills === 1, ticks };
+  };
+  assert.equal(shootAt(0).hit, false, 'straight at it misses');
+  const { hit, ticks } = shootAt(C.RUN_SPEED * 14.5 / C.BOLT_SPEED);
+  assert.ok(hit, 'where it is going hits');
+  assert.ok(Math.abs(ticks - 14.5 / C.BOLT_SPEED * C.TICK_RATE) <= 2, `after ${ticks} ticks`);
+});
+
+test('a shot still counts when the shooter is gone by the time it lands', () => {
+  const { g, a, b } = duel();
+  Object.assign(a.pigeon, { charge: 1 });
+  g.command('a', { ...still, f: true, ...aimAt(a.pigeon, b.pigeon) });
+  g.kill(a.pigeon, b);
+  land(g);
+  assert.equal(a.kills, 1);
+  assert.equal(b.kills, 1);
+  assert.equal(b.pigeon, null);
+});
+
+test('computer opponents tell a robot from a pigeon by sight, up close', () => {
+  const g = new Game({ seed: 3, npcs: 0 });
+  const bot = g.addPlayer('bot', 'Bot', { bot: true }), me = g.addPlayer('me', 'Me');
+  g.npcTarget = 0;
+  const doubt = (dist, seconds) => {
+    bot.hunter.suspicion.clear();
+    const npc = g.addNpc(0, 0);
+    for (let i = 0; i < seconds * C.TICK_RATE; i++) {
+      put(bot.pigeon, -4, -8);
+      put(me.pigeon, -4 + dist, -8);
+      put(npc, -4 + dist, -6);
+      Object.assign(npc, { stillT: 0, movingT: 0 });
+      Object.assign(me.pigeon, { stillT: 0, movingT: 0 });
+      bot.pigeon.seeds = 0; // look, do not shoot
+      g.step();
+    }
+    g.pigeons.delete(npc.id);
+    g._list = null;
+    return [me.pigeon.id, npc.id].map((id) => bot.hunter.suspicion.get(id) || 0);
+  };
+  const [near, bird] = doubt(3, 4);
+  assert.ok(near > 0.75, `sure about the robot (${near.toFixed(2)})`);
+  assert.equal(bird, 0, 'and not about the pigeon beside it');
+  assert.equal(doubt(15, 4)[0], 0, 'from afar it passes');
 });
 
 test('a charge is lost when let go, and needs a seed and a cool laser', () => {

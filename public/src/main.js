@@ -1,14 +1,17 @@
 import * as THREE from 'three';
 import * as C from '../shared/config.js';
 import { Game } from '../shared/game.js';
-import { dist2d, yawTo } from '../shared/math.js';
-import { cameraFor, foodNear, mouthOf, rangeOf, underCrosshair, visibleState } from '../shared/physics.js';
+import { dist2d } from '../shared/math.js';
+import {
+  cameraFor, foodNear, mouthOf, rangeOf, rayWorld, touchPigeon, towards, underCrosshair, visibleState,
+} from '../shared/physics.js';
 import { Sound } from './audio.js';
 import { Bird, BirdPainter } from './birds.js';
 import { Food } from './food.js';
 import { Effects } from './fx.js';
 import { Hud } from './hud.js';
 import { Input } from './input.js';
+import { Laser } from './laser.js';
 import { host, join, online, practice, waysToMeet } from './net.js';
 import { buildRooftop } from './rooftop.js';
 import { Predictor, Timeline } from './world.js';
@@ -39,6 +42,7 @@ const roof = buildRooftop(scene, { shadowSize: coarse ? 1024 : 2048 });
 const painter = new BirdPainter(scene);
 const crumbs = new Food(scene);
 const fx = new Effects(scene);
+const laser = new Laser(scene, fx);
 const sound = new Sound();
 const hud = new Hud();
 
@@ -67,7 +71,7 @@ const idle = { game: new Game({ seed: 11, npcs: 30 }), line: new Timeline(2.5), 
 
 function begin(connect, code = '') {
   end();
-  const m = match = { code, conn: null, line: null, snap: null, me: new Predictor(), birds: new Map(), corpses: [], owed: 0, names: new Map(), last: null, cooT: 3 };
+  const m = match = { code, conn: null, line: null, snap: null, me: new Predictor(), birds: new Map(), corpses: [], owed: 0, names: new Map(), last: null, cooT: 3, later: [], shownK: 0, lead: 0 };
   m.conn = connect({
     onSnap: (s) => { if (match === m) receive(m, s); },
     onEnd: (why) => { if (match === m) { end(); menu(why); } },
@@ -89,6 +93,7 @@ function end() {
   paused = false;
   input.stop();
   sound.hum(0);
+  laser.clear();
   hud.show(false);
   $('pause').hidden = true;
 }
@@ -127,21 +132,34 @@ function receive(m, snap) {
     input.pitch = -0.18;
     m.bornT = 2.5;
   }
-  for (const e of snap.ev) happen(m, e);
+  // What befalls others is news for when the picture, which runs a little behind, gets there.
+  for (const e of snap.ev) {
+    if (e.e === 'kill' && e.victim !== m.conn.you) m.later.push({ at: m.shownK, e });
+    else happen(m, e);
+  }
+  m.shownK = snap.k;
 }
+
+/** Where everyone but you is on the screen. */
+const others = (m) => [...m.birds.values()].filter((b) => b.id !== m.me.id).map((b) => [b.x, b.y, b.z]);
 
 function happen(m, e) {
   const you = m.conn.you;
   if (e.e === 'shot') {
-    const [x, y, z] = e.from, [tx, ty, tz] = e.to, b = m.birds.get(e.id);
-    // from the beak as drawn, which can be a moment behind the news
-    fx.beam(() => (b ? mouthOf(b.x, b.y, b.z, yawTo(b.x, b.z, tx, tz)) : e.from), e.to);
-    b?.shoot(Math.max(-0.7, Math.min(0.5, Math.atan2(ty - y, dist2d(x, z, tx, tz)))));
-    if (e.id !== m.me.id) sound.laser({ x, z });
-    if (!e.hit) fx.sparks(...e.to);
+    if (e.id === m.me.id && laser.confirm(e.n)) return; // it left when you let go of the button
+    const [x, y, z] = e.from, b = m.birds.get(e.id), me = m.me.body;
+    laser.fire({
+      ...e, tick: e.k, near: !!me && touchPigeon(e.from, e.dir, e.range, [me.x, me.y, me.z], 1.5) < e.range,
+      begin: () => {
+        b?.shoot(Math.asin(e.dir[1]));
+        fx.flash(x, y, z);
+        sound.laser({ x, z });
+      },
+    });
   } else if (e.e === 'kill') {
     const b = m.birds.get(e.id);
     if (b) {
+      laser.land(e.n, [b.x, b.y + 0.45, b.z]);
       m.birds.delete(e.id);
       b.dead = 0.001;
       m.corpses.push(b);
@@ -178,8 +196,12 @@ function playerTick(m) {
     s: out.s, m: cmd.m, r: +cmd.r, j: +cmd.j, a: cmd.a, c: +cmd.c, h: +cmd.h, f: +cmd.f, y: cmd.y, p: cmd.p, k: m.line.now,
   });
   if (out.fired) {
-    m.birds.get(m.me.id)?.shoot(); // the beam itself follows when the rules have said where it ends
-    fx.flash(...mouthOf(b.x, b.y, b.z, b.yaw));
+    // the same sum as in Game.shoot, so the bolt can be on its way before the rules have answered
+    const from = mouthOf(b.x, b.y, b.z, b.yaw);
+    const dir = towards(from, underCrosshair(cameraFor(b.x, b.y, b.z, cmd.y, cmd.p), others(m)).at);
+    laser.fire({ from, dir, range: out.range, tick: m.line.now, own: true });
+    m.birds.get(m.me.id)?.shoot(Math.asin(dir[1]));
+    fx.flash(...from);
     sound.laser(b);
     m.kick = 1;
     if (m.aim?.bird && m.aim.far > out.range) m.shortT = 2.5;
@@ -232,15 +254,20 @@ function matchFrame(m, dt, real) {
   if (!m.snap) return;
   // online, the others keep moving however slowly this device draws
   m.line.advance(m.conn.pausable ? dt : real);
+  while (m.later.length && m.later[0].at <= m.line.now) happen(m, m.later.shift().e);
+  const lead = m.me.body ? m.snap.k + m.me.pending.length - m.line.now : 0;
+  m.lead += (lead - m.lead) * Math.min(1, dt * 6);
 
   const me = m.me.body ? m.me.shown(m.owed / C.DT, dt) : null;
   let hideMe = false;
   m.aim = null;
   if (me) {
     const cam = cameraFor(me.x, me.y, me.z, input.yaw, input.pitch);
-    const { at, bird } = underCrosshair(cam, [...m.birds.values()].filter((b) => b.id !== m.me.id).map((b) => [b.x, b.y, b.z]));
-    const from = mouthOf(me.x, me.y, me.z, input.yaw);
-    m.aim = { bird: bird >= 0, far: Math.hypot(at[0] - from[0], at[1] - from[1], at[2] - from[2]) };
+    const all = others(m), { at, bird } = underCrosshair(cam, all);
+    const from = mouthOf(me.x, me.y, me.z, input.yaw), dir = towards(from, at);
+    const wall = rayWorld(...from, ...dir, rangeOf(me.charge));
+    const len = Math.min(wall, ...all.map((p) => touchPigeon(from, dir, wall, p)));
+    m.aim = { bird: bird >= 0, far: Math.hypot(at[0] - from[0], at[1] - from[1], at[2] - from[2]), from, dir, len, hits: len < wall };
     hideMe = cam.back < 1.1;
     m.kick = Math.max(0, (m.kick || 0) - dt * 7);
     camera.position.set(cam.x, cam.y + (calm ? 0 : m.kick * 0.03), cam.z);
@@ -257,6 +284,8 @@ function matchFrame(m, dt, real) {
   sound.ear = { x: camera.position.x, z: camera.position.z, yaw: input.yaw };
 
   sound.hum(paused ? 0 : m.me.body?.charge ?? 0);
+  laser.update(dt, m.line.now, m.lead);
+  laser.aim(me?.charge > 0 && !paused ? m.aim : null, camera, clock);
 
   m.line.each((id, look, x, y, z, yaw, state, charge) => {
     if (id === m.me.id && me) return;
@@ -291,7 +320,7 @@ function matchFrame(m, dt, real) {
   hud.frame({
     snap: m.snap, you: m.conn.you, seeds: m.me.body?.seeds ?? 0, cool: m.me.body?.cool ?? 0,
     nearFood: !!me && !!foodNear(me.x, me.z, m.food),
-    charge, reach: !!m.aim?.bird && m.aim.far <= rangeOf(charge), short: m.shortT > 0,
+    charge, reach: !!m.aim?.hits, short: m.shortT > 0,
   });
   const alone = m.snap.phase === 'waiting';
   hud.waiting(!alone ? '' : m.conn.status || 'Waiting for a friend', !alone || m.conn.status ? '' : m.copied ? 'Invite link copied. Paste it to them.' : `They can join with the code ${m.code}`);
@@ -385,5 +414,5 @@ waysToMeet().then((w) => {
 });
 
 // a handle for the console and for scripted browser checks
-window.pigeonGame = { get match() { return match; }, input };
+window.pigeonGame = { get match() { return match; }, input, laser };
 requestAnimationFrame(frame);

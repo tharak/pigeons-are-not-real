@@ -6,7 +6,7 @@ import { hearShot, makeHunter, thinkHunter } from './hunter.js';
 import { angleDiff, clamp, dist2d, lerp, makeRng, yawTo } from './math.js';
 import { randomFreePoint } from './nav.js';
 import { makeBrain, thinkNpc } from './npc.js';
-import { cameraFor, foodNear, mouthOf, newBody, rayPigeon, rayWorld, stepBody, underCrosshair } from './physics.js';
+import { cameraFor, foodNear, mouthOf, newBody, rayWorld, stepBody, touchPigeon, towards, underCrosshair } from './physics.js';
 
 export class Game {
   constructor({ seed = Date.now(), npcs = C.NPC_COUNT } = {}) {
@@ -21,6 +21,7 @@ export class Game {
     this.threats = []; // pigeons the flock is fleeing from right now
     this.events = [];
     this.history = [];
+    this.bolts = []; // laser shots on their way
     this.cooT = 0;
     this.scoring = true;
     for (let i = 0; i < npcs; i++) {
@@ -126,6 +127,7 @@ export class Game {
       Object.assign(pl, { score: 0, kills: 0, deaths: 0, innocents: 0, killedBy: '' });
     }
     this.threats = [];
+    this.bolts = [];
     for (const pl of this.players.values()) this.possess(pl);
   }
 
@@ -175,6 +177,7 @@ export class Game {
       pl.spookT = Math.max(0, pl.spookT - C.DT);
       if (!pl.pigeon && (pl.respawnT -= C.DT) <= 0) this.possess(pl);
     }
+    this.moveBolts();
     for (const p of this.pigeonList) {
       if (p.speed > 0.3) { p.movingT += C.DT; p.stillT = 0; }
       else { p.stillT = p.act ? 0 : p.stillT + C.DT; if (p.stillT > 0.25 || p.act) p.movingT = 0; }
@@ -202,7 +205,7 @@ export class Game {
       cmd.y = yawTo(p.x, p.z, shoot[0], shoot[2]);
     }
     const out = stepBody(p, cmd, this.food);
-    if (out.fired) this.resolveShot(pl, shoot, this.tick, out.range);
+    if (out.fired) this.launch(pl, shoot, out.range);
     if (out.done === C.ACT_EAT) this.eat(p);
   }
 
@@ -253,31 +256,47 @@ export class Game {
     const cam = cameraFor(p.x, p.y, p.z, yaw, pitch);
     const at = this.positionsAt(viewTick);
     const target = underCrosshair(cam, this.pigeonList.filter((o) => o !== p).map((o) => at(o.id)));
-    this.resolveShot(pl, target.at, viewTick, range);
+    this.launch(pl, target.at, range, viewTick);
   }
 
-  resolveShot(pl, target, viewTick, range) {
+  /**
+   * Send a bolt on its way. On the shooter's screen it left at viewTick, among birds
+   * as they were then, so it first flies through that bit of the past. From then on
+   * it is where everybody can see it, and it can be dodged.
+   */
+  launch(pl, target, range, viewTick = this.tick) {
     const p = pl.pigeon;
-    const [mx, my, mz] = mouthOf(p.x, p.y, p.z, p.yaw);
-    let dx = target[0] - mx, dy = target[1] - my, dz = target[2] - mz;
-    const len = Math.hypot(dx, dy, dz) || 1;
-    dx /= len; dy /= len; dz /= len;
-    let t = rayWorld(mx, my, mz, dx, dy, dz, range);
-    let hit = null;
-    const at = this.positionsAt(viewTick);
-    for (const o of this.pigeonList) {
-      if (o === p) continue;
-      const d = rayPigeon(mx, my, mz, dx, dy, dz, ...at(o.id));
-      if (d < t) { t = d; hit = o; }
-    }
-    this.events.push({
-      e: 'shot', id: p.id, from: [mx, my, mz], to: [mx + dx * t, my + dy * t, mz + dz * t], hit: hit ? hit.id : 0,
-    });
+    const from = mouthOf(p.x, p.y, p.z, p.yaw), dir = towards(from, target);
+    const ahead = Math.round(clamp(this.tick - viewTick, 0, C.MAX_REWIND_TICKS));
+    const bolt = { n: this.nextId++, by: pl, bird: p.id, at: from, dir, left: range };
+    this.events.push({ e: 'shot', id: p.id, n: bolt.n, k: this.tick, ahead, from, dir, range });
     for (const o of this.players.values()) if (o.bot && o !== pl && o.pigeon) hearShot(o.hunter, o.pigeon, p);
-    if (hit) this.kill(hit, pl);
+    for (let i = 1; i <= ahead; i++) if (!this.fly(bolt, this.positionsAt(this.tick - ahead + i))) return;
+    this.bolts.push(bolt);
   }
 
-  kill(p, by) {
+  moveBolts() {
+    const now = this.positionsAt(this.tick);
+    this.bolts = this.bolts.filter((b) => this.fly(b, now));
+  }
+
+  /** Move a bolt by one tick among birds at the positions at(id). False when that was its last. */
+  fly(bolt, at) {
+    const step = Math.min(bolt.left, C.BOLT_SPEED * C.DT);
+    let t = rayWorld(...bolt.at, ...bolt.dir, step), hit = null;
+    const stopped = t < step;
+    for (const o of this.pigeonList) {
+      if (o.id === bolt.bird) continue;
+      const d = touchPigeon(bolt.at, bolt.dir, t, at(o.id));
+      if (d <= t) { t = d; hit = o; }
+    }
+    if (hit) this.kill(hit, bolt.by, bolt.n);
+    bolt.left -= step;
+    bolt.at = bolt.at.map((v, i) => v + bolt.dir[i] * step);
+    return !hit && !stopped && bolt.left > 1e-6;
+  }
+
+  kill(p, by, bolt = 0) {
     const victim = p.owner ? this.players.get(p.owner) : null;
     this.pigeons.delete(p.id);
     this._list = null;
@@ -292,7 +311,7 @@ export class Game {
       by.spookT = C.SPOOK_TIME;
     }
     this.events.push({
-      e: 'kill', id: p.id, by: by.id, victim: victim ? victim.id : null, points: this.scoring ? points : 0,
+      e: 'kill', id: p.id, n: bolt, by: by.id, victim: victim ? victim.id : null, points: this.scoring ? points : 0,
     });
   }
 }

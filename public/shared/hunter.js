@@ -1,6 +1,6 @@
 // A computer opponent. It blends in by thinking like an NPC, and it hunts only
-// with evidence a person at the screen would have too: who fired, who the flock
-// runs from, who runs or never stops walking. It is not told who is human.
+// with evidence a person at the screen would have too: who looks like a robot from
+// close by, who fired, who the flock runs from, who runs or never stops walking.
 import * as C from './config.js';
 import { angleDiff, dist2d, yawTo } from './math.js';
 import { goTo, makeBrain, thinkNpc } from './npc.js';
@@ -8,6 +8,7 @@ import { canSee, chargeFor } from './physics.js';
 
 const SIGHT = 20;
 const SHOOT_FROM = 15;
+const TELL_ROBOTS = 13; // the distance at which one passes for a pigeon
 
 export const makeHunter = (rng) => ({
   brain: makeBrain(rng), suspicion: new Map(), prey: 0, aim: 0, repath: 0, lie: 0,
@@ -35,6 +36,7 @@ function watch(h, me, g, dt) {
     const scary = g.threats.includes(o);
     const spookedNearby = !scary && g.threats.some((t) => dist2d(t.x, t.z, o.x, o.z) < C.SPOOK_RADIUS + 3);
     let gain = 0;
+    if (o.owner && d < TELL_ROBOTS) gain += 0.05 + 0.4 * (1 - d / TELL_ROBOTS); // a player's bird is a robot
     if (scary) gain += 0.8; // the empty circle around them says it all
     if (d < SIGHT && !spookedNearby) {
       if (o.speed > C.WALK_SPEED + 0.8) gain += 0.22;
@@ -72,13 +74,16 @@ export function thinkHunter(h, me, g, dt = C.DT) {
     if (visible) {
       h.aim -= dt;
       charging = true;
-      if (h.aim <= 0 && me.cool <= 0 && !me.act && me.charge >= chargeFor(d + 1)) {
+      if (h.aim <= 0 && me.cool <= 0 && !me.act && me.charge >= chargeFor(d + 2.5)) {
         h.aim = 0.9 + r() * 0.8;
         h.lie = r() < 0.4 ? 2 + r() * 2 : 0; // sometimes melt back into the crowd
         const err = 0.03 + (prey.speed > 0.5 ? 0.035 : 0);
-        const a = yawTo(me.x, me.z, prey.x, prey.z) + (r() + r() - 1) * err * 1.6;
+        // where the prey will be if it keeps going, more or less
+        const run = prey.speed * (d / C.BOLT_SPEED) * (0.7 + r() * 0.5);
+        const x = prey.x + Math.sin(prey.yaw) * run, z = prey.z + Math.cos(prey.yaw) * run;
+        const a = yawTo(me.x, me.z, x, z) + (r() + r() - 1) * err * 1.6, far = dist2d(me.x, me.z, x, z);
         const y = prey.y + 0.45 + (r() + r() - 1) * err * d;
-        return { cmd: idleCmd(), shoot: [me.x + Math.sin(a) * d, y, me.z + Math.cos(a) * d] };
+        return { cmd: idleCmd(), shoot: [me.x + Math.sin(a) * far, y, me.z + Math.cos(a) * far] };
       }
       if (d < 8) return { cmd: { ...turnToward(me, prey), h: true }, shoot: null };
     }

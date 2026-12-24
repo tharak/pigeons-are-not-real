@@ -8,7 +8,8 @@ import { Predictor, Timeline } from '../public/src/world.js';
 
 /**
  * One player on a delayed connection shoots at another who is running past,
- * aiming at what is on the screen. Returns what the server made of it.
+ * aiming ahead of what is on the screen by as far as it runs while the shot
+ * flies. Returns what the server made of it.
  */
 function shootAcross(oneWay, jitter = 0) {
   const room = new Room({ seed: 2, npcs: 4 });
@@ -43,6 +44,7 @@ function shootAcross(oneWay, jitter = 0) {
         let seen;
         line.each((id, look, x, y, z) => { if (id === b.pigeon.id) seen = { x, z }; });
         gap = dist2d(seen.x, seen.z, b.pigeon.x, b.pigeon.z);
+        seen.z -= C.RUN_SPEED * dist2d(me.body.x, me.body.z, seen.x, seen.z) / C.BOLT_SPEED;
         for (let i = 0; i < 30; i++) {
           const cam = cameraFor(me.body.x, me.body.y, me.body.z, cmd.y, cmd.p);
           cmd.y = yawTo(cam.x, cam.z, seen.x, seen.z);

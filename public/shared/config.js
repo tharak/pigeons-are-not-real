@@ -27,10 +27,14 @@ export const SHOT_PLANT = 0.4; // seconds a shooter stands still, breathing ligh
 export const RANGE_MIN = 6; // how far a quick tap reaches
 export const RANGE_MAX = 36; // and a full charge
 export const CHARGE_TIME = 1.5; // seconds of holding the button for a full charge
+// Metres per second. A walker 10 m away gets 1.1 m further meanwhile. Much faster than
+// this, and connection delays leave the target of an online shot no time to dodge.
+export const BOLT_SPEED = 20;
+export const BOLT_RADIUS = 0.1;
 export const AIM_RANGE = 60; // how far away the crosshair can be on something
 export const START_SEEDS = 3;
 export const MAX_SEEDS = 6;
-export const MAX_REWIND_TICKS = 12;
+export const MAX_REWIND_TICKS = 12; // the most connection delay that a shooter is compensated for
 
 // --- points and penalties
 export const PLAYER_KILL_POINTS = 100;

@@ -112,11 +112,13 @@ export function stepBody(p, cmd, food, dt = C.DT) {
 
   const free = !p.act && p.plantT <= 0;
   let want = 0;
-  if (free && cmd.m !== null && cmd.m !== undefined) {
-    const d = angleDiff(p.yaw, cmd.m);
+  const walk = cmd.m !== null && cmd.m !== undefined;
+  // someone who stands and charges turns to where they aim
+  if (free && (walk || (p.charge > 0 && Number.isFinite(cmd.y)))) {
+    const d = angleDiff(p.yaw, walk ? cmd.m : cmd.y);
     const turn = C.TURN_RATE * dt;
     p.yaw += clamp(d, -turn, turn);
-    want = (cmd.r ? C.RUN_SPEED : C.WALK_SPEED) * Math.max(0.2, Math.cos(d));
+    if (walk) want = (cmd.r ? C.RUN_SPEED : C.WALK_SPEED) * Math.max(0.2, Math.cos(d));
   }
   const dv = C.ACCEL * dt;
   p.speed += clamp(want - p.speed, -dv, dv);
@@ -223,6 +225,17 @@ export function rayPigeon(ox, oy, oz, dx, dy, dz, px, py, pz) {
   return best;
 }
 
+/** How far a bolt can fly along a unit ray, up to len, before it touches a pigeon at (px, py, pz); Infinity for a miss. */
+export function touchPigeon([ox, oy, oz], [dx, dy, dz], len, [px, py, pz], thick = C.BOLT_RADIUS) {
+  let best = Infinity;
+  for (const [h, r] of HIT_BALLS) {
+    const fx = px - ox, fy = py + h - oy, fz = pz - oz;
+    const t = clamp(fx * dx + fy * dy + fz * dz, 0, len);
+    if (t < best && Math.hypot(fx - dx * t, fy - dy * t, fz - dz * t) < r + thick) best = t;
+  }
+  return best;
+}
+
 export function canSee(ax, ay, az, bx, by, bz) {
   const dx = bx - ax, dy = by - ay, dz = bz - az;
   const d = Math.hypot(dx, dy, dz);
@@ -268,6 +281,12 @@ export function underCrosshair(cam, birds) {
 
 /** Where the laser comes out: the open beak. */
 export const mouthOf = (x, y, z, yaw) => [x + Math.sin(yaw) * 0.45, y + 0.8, z + Math.cos(yaw) * 0.45];
+
+/** The unit vector from one point to another. */
+export function towards(a, b) {
+  const d = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], len = Math.hypot(...d) || 1;
+  return d.map((v) => v / len);
+}
 
 export const rangeOf = (charge) => C.RANGE_MIN + (C.RANGE_MAX - C.RANGE_MIN) * charge;
 export const chargeFor = (range) => clamp((range - C.RANGE_MIN) / (C.RANGE_MAX - C.RANGE_MIN), 0, 1);

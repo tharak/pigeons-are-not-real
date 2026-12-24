@@ -59,6 +59,7 @@ has the host's advantages. `MAX_ROOMS` limits the number of matches at once (100
 | Shoot a player | +100 |
 | Shoot an NPC | −50, and NPCs near you flee for 7 s |
 | Laser range | 6 m for a quick tap, up to 36 m after holding for 1.5 s |
+| Laser speed | 20 m/s: aim ahead of birds on the move, and dodge what comes at you |
 | Seeds (its fuel) | one per shot; start with 3, hold 6, eat crumbs for more |
 | Match | 4 minutes, highest score wins |
 | Respawn | after 3.5 s you take over an NPC already on the roof |
@@ -66,7 +67,8 @@ has the host's advantages. `MAX_ROOMS` limits the number of matches at once (100
 Players' birds are robots: steel panels, red camera eyes, a blinking antenna, stiff steps and a head
 that pans like a security camera. The laser comes out of the beak, and plates along the back light up
 while it charges, which others can see. Robots keep the paint of the bird they took over, so from
-across the roof they can still pass.
+across the roof they can still pass. While you charge, dots show the path your shot would take; only
+you see them. Computer opponents recognise robots from close by too, and hunt them.
 
 NPCs walk, run, peck, eat and hop at the same speeds as players, but never shoot. All the numbers are
 in `public/shared/config.js`.
@@ -89,6 +91,7 @@ scripts/         builds the website, and checks a published copy
 ```
 
 One copy of the game decides everything, in the host's browser or on the server. The others send key
-presses and get back positions 15 times a second. Your own bird is predicted locally, and shots are
-checked against what you saw when you fired, so a normal connection delay does not spoil your aim.
+presses and get back positions 15 times a second. Your own bird is predicted locally, and a shot starts
+out among the birds as you saw them when you fired, so a normal connection delay does not spoil your
+aim. After that moment of catching up it flies in the present, where others can dodge it.
 Snapshots mark a player's bird as a robot, as the picture has to show it, but not whose it is.
