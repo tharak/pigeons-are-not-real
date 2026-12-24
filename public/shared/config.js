@@ -1,0 +1,63 @@
+// Every tunable number of the game lives here. The server and the browser
+// both import this file, so a change applies to both at once.
+
+export const TICK_RATE = 30;
+export const DT = 1 / TICK_RATE;
+export const SNAPSHOT_EVERY = 2; // ticks between two snapshots (15 per second)
+
+// --- the roof
+export const ROOF_X = 28; // half width
+export const ROOF_Z = 20; // half depth
+
+// --- how a pigeon moves (players and NPCs share all of this)
+export const RADIUS = 0.35;
+export const HEIGHT = 0.9;
+export const WALK_SPEED = 2.3;
+export const RUN_SPEED = 5;
+export const ACCEL = 18;
+export const TURN_RATE = 9;
+export const GRAVITY = 18;
+export const JUMP_SPEED = 5.4; // about 0.8 high: enough for ducts and crates only
+export const PECK_TIME = 0.55;
+export const EAT_TIME = 1.5;
+
+// --- shooting
+export const SHOT_COOLDOWN = 1;
+export const SHOT_PLANT = 0.4; // seconds a shooter stands still, gun out
+export const SHOT_RANGE = 60;
+export const START_SEEDS = 3;
+export const MAX_SEEDS = 6;
+export const MAX_REWIND_TICKS = 12;
+
+// --- points and penalties
+export const PLAYER_KILL_POINTS = 100;
+export const NPC_KILL_POINTS = -50;
+export const SPOOK_TIME = 7; // seconds the flock flees from someone who shot an NPC
+export const SPOOK_RADIUS = 13;
+
+// --- the flock and its food
+export const NPC_COUNT = 36;
+export const FOOD_PILES = 5;
+export const FOOD_REACH = 1.5;
+
+// --- a match
+export const MATCH_TIME = 240;
+export const RESULTS_TIME = 12;
+export const RESPAWN_TIME = 3.5;
+export const MAX_PLAYERS = 8;
+
+// --- what a pigeon is doing
+export const ACT_NONE = 0;
+export const ACT_PECK = 1;
+export const ACT_EAT = 2;
+
+// --- what others can see of it (sent in snapshots)
+export const S_IDLE = 0;
+export const S_WALK = 1;
+export const S_RUN = 2;
+export const S_PECK = 3;
+export const S_EAT = 4;
+export const S_AIR = 5;
+export const S_FLY = 6;
+
+export const LOOKS = 7; // plumage variants

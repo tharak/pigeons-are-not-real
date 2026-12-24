@@ -1,0 +1,152 @@
+// Keyboard and mouse, or thumbs. Produces the same command either way.
+import { ACT_EAT, ACT_PECK } from '../shared/config.js';
+import { clamp } from '../shared/math.js';
+import { PITCH_MAX, PITCH_MIN } from '../shared/physics.js';
+
+const KEYS = {
+  KeyW: 'up', ArrowUp: 'up', KeyS: 'down', ArrowDown: 'down', KeyA: 'left', ArrowLeft: 'left', KeyD: 'right', ArrowRight: 'right',
+  ShiftLeft: 'run', ShiftRight: 'run', Space: 'hop', KeyQ: 'peck', KeyE: 'eat',
+};
+
+export class Input {
+  constructor(canvas, { onPause, onMute }) {
+    this.canvas = canvas;
+    this.active = false;
+    this.locked = false;
+    this.noLock = false; // the browser refused pointer lock: drag to look instead
+    this.yaw = 0;
+    this.pitch = -0.18;
+    this.held = {};
+    this.once = {};
+    this.stick = { x: 0, y: 0 };
+    this.run = false;
+    this.onPause = onPause;
+    this.touch = matchMedia('(pointer: coarse)').matches;
+
+    addEventListener('keydown', (e) => {
+      if (e.code === 'KeyM' && !/^(INPUT|SELECT)$/.test(e.target.tagName)) onMute();
+      if (!this.active) return;
+      if (e.code === 'Escape') { this.onPause(); return; }
+      const k = KEYS[e.code];
+      if (!k) return;
+      e.preventDefault();
+      if (!e.repeat) { this.held[k] = true; this.once[k] = true; }
+    });
+    addEventListener('keyup', (e) => { if (KEYS[e.code]) this.held[KEYS[e.code]] = false; });
+    addEventListener('blur', () => { this.held = {}; });
+
+    document.addEventListener('pointerlockchange', () => {
+      const was = this.locked;
+      this.locked = document.pointerLockElement === canvas;
+      if (was && !this.locked && this.active) this.onPause();
+    });
+    document.addEventListener('pointerlockerror', () => { this.noLock = true; });
+
+    let drag = null;
+    canvas.addEventListener('contextmenu', (e) => e.preventDefault());
+    canvas.addEventListener('mousedown', (e) => {
+      if (!this.active || this.touch) return;
+      if (e.button === 2) { this.once.peck = true; return; }
+      if (e.button !== 0) return;
+      if (this.locked) this.fire();
+      else if (this.noLock) drag = { moved: 0 };
+      else this.lock();
+    });
+    addEventListener('mousemove', (e) => {
+      if (!this.active) return;
+      if (this.locked) this.look(e.movementX, e.movementY, 0.0023);
+      else if (drag) {
+        drag.moved += Math.abs(e.movementX) + Math.abs(e.movementY);
+        this.look(e.movementX, e.movementY, 0.005);
+      }
+    });
+    addEventListener('mouseup', (e) => {
+      if (e.button !== 0) return;
+      if (drag && drag.moved < 5) this.fire(); // a click that was not a drag
+      drag = null;
+    });
+    this.thumbs();
+  }
+
+  /** The shot goes where the crosshair was at the click, not where it is a tick later. */
+  fire() { this.once.fire = { yaw: this.yaw, pitch: this.pitch }; }
+
+  look(dx, dy, k) {
+    this.yaw -= dx * k;
+    this.pitch = clamp(this.pitch - dy * k, PITCH_MIN, PITCH_MAX);
+  }
+
+  async lock() {
+    if (this.touch || this.noLock) return;
+    try { await this.canvas.requestPointerLock(); } catch (e) {
+      // "exited the lock before this request was completed" means try again, not never
+      if (e?.name !== 'InvalidStateError' && !/exited/i.test(e?.message || '')) this.noLock = true;
+    }
+  }
+
+  start() { this.active = true; this.held = {}; this.once = {}; this.lock(); }
+
+  stop() {
+    this.active = false;
+    this.held = {};
+    this.once = {};
+    this.stick = { x: 0, y: 0 };
+    if (this.locked) document.exitPointerLock();
+  }
+
+  thumbs() {
+    const pad = document.getElementById('stick'), nub = pad.firstElementChild;
+    let id = null;
+    const move = (e) => {
+      const r = pad.getBoundingClientRect();
+      let x = (e.clientX - r.left - r.width / 2) / (r.width / 2), y = (e.clientY - r.top - r.height / 2) / (r.height / 2);
+      const d = Math.hypot(x, y);
+      if (d > 1) { x /= d; y /= d; }
+      this.stick = d > 0.22 ? { x, y } : { x: 0, y: 0 };
+      nub.style.transform = `translate(${x * r.width * 0.32}px, ${y * r.width * 0.32}px)`;
+    };
+    pad.addEventListener('pointerdown', (e) => { id = e.pointerId; pad.setPointerCapture(id); move(e); });
+    pad.addEventListener('pointermove', (e) => { if (e.pointerId === id) move(e); });
+    const up = (e) => { if (e.pointerId === id) { id = null; this.stick = { x: 0, y: 0 }; nub.style.transform = ''; } };
+    pad.addEventListener('pointerup', up);
+    pad.addEventListener('pointercancel', up);
+
+    for (const b of document.querySelectorAll('#thumbs [data-do]')) {
+      b.addEventListener('pointerdown', (e) => {
+        e.preventDefault();
+        if (b.dataset.do === 'run') {
+          this.run = !this.run;
+          b.setAttribute('aria-pressed', this.run);
+        } else if (b.dataset.do === 'fire') this.fire();
+        else this.once[b.dataset.do] = true;
+      });
+    }
+    let look = null;
+    this.canvas.addEventListener('pointerdown', (e) => { if (e.pointerType === 'touch') look = { id: e.pointerId, x: e.clientX, y: e.clientY }; });
+    this.canvas.addEventListener('pointermove', (e) => {
+      if (!this.active || look?.id !== e.pointerId) return;
+      this.look(e.clientX - look.x, e.clientY - look.y, 0.0062);
+      look.x = e.clientX;
+      look.y = e.clientY;
+    });
+    const end = (e) => { if (look?.id === e.pointerId) look = null; };
+    this.canvas.addEventListener('pointerup', end);
+    this.canvas.addEventListener('pointercancel', end);
+  }
+
+  /** One tick's command. Key presses are used up; held keys are not. */
+  take() {
+    const h = this.held, o = this.once;
+    const x = (h.right ? 1 : 0) - (h.left ? 1 : 0) + this.stick.x;
+    const y = (h.up ? 1 : 0) - (h.down ? 1 : 0) - this.stick.y;
+    const cmd = {
+      m: Math.hypot(x, y) > 0.1 ? this.yaw - Math.atan2(x, y) : null,
+      r: !!h.run || (this.touch && this.run),
+      j: !!o.hop,
+      a: o.eat || h.eat ? ACT_EAT : o.peck ? ACT_PECK : 0,
+      f: !!o.fire, y: o.fire ? o.fire.yaw : this.yaw, p: o.fire ? o.fire.pitch : this.pitch,
+    };
+    this.once = {};
+    return cmd;
+  }
+}

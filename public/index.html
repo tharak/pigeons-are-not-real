@@ -1,0 +1,89 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Stool Pigeon</title>
+<meta name="claude:search" content="Stool Pigeon is a third-person shooter where the player is a pigeon hiding in a flock on a city rooftop at sunset. Find and shoot the other players among the ordinary pigeons; shooting an innocent bird costs points and makes the flock flee from the shooter. A 3D hidden-in-plain-sight browser game with practice matches against computer opponents.">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow:wght@500;700&family=Bowlby+One&display=swap">
+<link rel="stylesheet" href="style.css">
+<script type="importmap">{ "imports": { "three": "./vendor/three/three.module.js" } }</script>
+</head>
+<body>
+<canvas id="view" aria-label="A rooftop full of pigeons"></canvas>
+
+<main id="menu">
+  <div class="intro">
+    <h1>Stool Pigeon</h1>
+    <p class="lead">Somewhere in this flock is another player. Find them and shoot first. Hit an ordinary pigeon and the whole flock runs from you, which tells everyone exactly where you are.</p>
+  </div>
+  <div class="panel">
+    <label for="name">Your name</label>
+    <input id="name" maxlength="16" autocomplete="off" placeholder="Pigeon">
+    <div class="row">
+      <label for="bots" class="grow">Computer opponents</label>
+      <select id="bots"><option>1</option><option>2</option><option>3</option><option>5</option></select>
+    </div>
+    <button id="practice" class="main">Play now</button>
+    <form id="onlineForm" hidden>
+      <label for="code">Play with friends</label>
+      <div class="row">
+        <input id="code" maxlength="8" autocomplete="off" autocapitalize="characters" placeholder="Room code">
+        <button>Join</button>
+      </div>
+      <p class="small">Leave the code empty to open a new room.</p>
+    </form>
+    <p id="error" role="alert"></p>
+    <dl class="keys">
+      <dt>W A S D</dt><dd>walk</dd><dt>Shift</dt><dd>run</dd>
+      <dt>Mouse</dt><dd>look</dd><dt>Click</dt><dd>shoot</dd>
+      <dt>Q</dt><dd>peck</dd><dt>E</dt><dd>eat, reloads</dd>
+      <dt>Space</dt><dd>hop</dd><dt>M</dt><dd>sound</dd>
+    </dl>
+    <p class="small touch-only">Left thumb walks, right thumb looks. Eating crumbs reloads your seeds.</p>
+  </div>
+</main>
+
+<div id="hud" hidden>
+  <div id="clock" role="timer">4:00</div>
+  <ol id="table" aria-label="Scores"></ol>
+  <ul id="feed"></ul>
+  <div id="cross" aria-hidden="true"></div>
+  <div id="pops" aria-live="polite"></div>
+  <div id="spook" hidden><b>The flock is fleeing from you</b><span>Everyone can see it for <i id="spookT">7</i> s</span></div>
+  <div id="wait" hidden><b>Waiting for another player</b><span>Room code <i id="waitCode"></i></span></div>
+  <div id="dead" hidden><b id="deadBy"></b><span id="deadT"></span></div>
+  <p id="hint"></p>
+  <div id="seeds" aria-label="Seeds left"></div>
+  <div id="over" hidden>
+    <h2 id="overTitle"></h2>
+    <table><thead><tr><th>Player</th><th>Players shot</th><th>Innocents</th><th>Points</th></tr></thead><tbody id="overRows"></tbody></table>
+    <p>Next round in a moment.</p>
+  </div>
+  <div class="corner">
+    <button id="mute" aria-pressed="false" title="Sound (M)">Sound</button>
+    <button id="menuButton" title="Pause (Esc)">Menu</button>
+  </div>
+  <div id="thumbs">
+    <div id="stick"><div></div></div>
+    <button data-do="run" aria-pressed="false">Run</button>
+    <button data-do="peck">Peck</button>
+    <button data-do="eat">Eat</button>
+    <button data-do="hop">Hop</button>
+    <button data-do="fire">Shoot</button>
+  </div>
+</div>
+
+<div id="pause" hidden>
+  <h2>Paused</h2>
+  <p id="pauseNote"></p>
+  <button id="resume" class="main">Back to the roof</button>
+  <button id="leave">Leave the match</button>
+</div>
+
+<noscript>Stool Pigeon needs JavaScript.</noscript>
+<script type="module" src="src/main.js"></script>
+</body>
+</html>

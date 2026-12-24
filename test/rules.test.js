@@ -1,0 +1,203 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import * as C from '../public/shared/config.js';
+import { Game } from '../public/shared/game.js';
+import { SOLIDS } from '../public/shared/map.js';
+import { dist2d, yawTo } from '../public/shared/math.js';
+import { cameraFor, stepBody, newBody, visibleState } from '../public/shared/physics.js';
+import { Room } from '../public/shared/room.js';
+
+const still = { m: null, r: false, j: false, a: 0 };
+const put = (p, x, z) => Object.assign(p, { x, y: 0, z, vy: 0, speed: 0, grounded: true, act: 0, actT: 0, fly: null });
+
+/** Yaw and pitch that put a player's crosshair on a bird. */
+function aimAt(p, o) {
+  let yaw = yawTo(p.x, p.z, o.x, o.z), pitch = 0;
+  for (let i = 0; i < 30; i++) {
+    const cam = cameraFor(p.x, p.y, p.z, yaw, pitch);
+    yaw = yawTo(cam.x, cam.z, o.x, o.z);
+    pitch = Math.atan2(o.y + 0.45 - cam.y, dist2d(cam.x, cam.z, o.x, o.z));
+  }
+  return { y: yaw, p: pitch };
+}
+
+/** An empty stretch of roof with two players and, if asked, a flock. */
+function duel({ npcs = 0 } = {}) {
+  const g = new Game({ seed: 7, npcs });
+  const a = g.addPlayer('a', 'Ann'), b = g.addPlayer('b', 'Bob');
+  g.npcTarget = 0;
+  put(a.pigeon, 2, 0);
+  put(b.pigeon, 10, 0);
+  a.pigeon.cool = b.pigeon.cool = 0;
+  return { g, a, b };
+}
+const fireAt = (g, pl, o) => g.command(pl.id, { ...still, f: true, ...aimAt(pl.pigeon, o) });
+
+test('shooting the other player scores and does not scare the flock', () => {
+  const { g, a, b } = duel();
+  fireAt(g, a, b.pigeon);
+  assert.equal(a.score, C.PLAYER_KILL_POINTS);
+  assert.equal(a.kills, 1);
+  assert.equal(b.pigeon, null);
+  assert.equal(b.killedBy, 'Ann');
+  assert.equal(a.spookT, 0);
+});
+
+test('shooting an NPC costs points and scares the flock', () => {
+  const { g, a, b } = duel();
+  const npc = g.addNpc(6, 4);
+  fireAt(g, a, npc);
+  assert.equal(a.score, C.NPC_KILL_POINTS);
+  assert.equal(a.innocents, 1);
+  assert.equal(a.spookT, C.SPOOK_TIME);
+  assert.ok(b.pigeon);
+  assert.ok(!g.pigeons.has(npc.id));
+});
+
+test('the flock clears out around the culprit for some seconds, then settles', () => {
+  const { g, a, b } = duel();
+  put(b.pigeon, -25, 14);
+  const flock = [];
+  for (let i = 0; i < 12; i++) flock.push(g.addNpc(2 + Math.sin(i) * 3, Math.cos(i) * 3));
+  const victim = g.addNpc(8, 0);
+  const mean = () => flock.reduce((s, p) => s + dist2d(p.x, p.z, a.pigeon.x, a.pigeon.z), 0) / flock.length;
+  const before = mean();
+  fireAt(g, a, victim);
+  assert.equal(a.innocents, 1);
+  for (let i = 0; i < 4 / C.DT; i++) g.step();
+  assert.ok(mean() > before + 6, `the flock moved from ${before} to ${mean()}`);
+  assert.ok(flock.every((p) => dist2d(p.x, p.z, a.pigeon.x, a.pigeon.z) > 6), 'nobody stays close');
+  for (let i = 0; i < 6 / C.DT; i++) g.step();
+  assert.equal(a.spookT, 0);
+  assert.ok(flock.every((p) => p.brain.mode !== 'flee'));
+});
+
+test('a miss costs a seed but no points', () => {
+  const { g, a } = duel();
+  g.command('a', { ...still, f: true, y: Math.PI, p: 0.3 });
+  assert.equal(a.pigeon.seeds, C.START_SEEDS - 1);
+  assert.equal(a.score, 0);
+  assert.equal(a.spookT, 0);
+});
+
+test('no seeds, no shot; eating at a pile gives one back', () => {
+  const { g, a, b } = duel();
+  a.pigeon.seeds = 0;
+  fireAt(g, a, b.pigeon);
+  assert.ok(b.pigeon);
+  g.food = [{ id: 1, x: 2.5, z: 0, n: 5 }];
+  g.command('a', { ...still, a: C.ACT_EAT });
+  assert.equal(visibleState(a.pigeon), C.S_EAT);
+  for (let i = 0; i < C.EAT_TIME / C.DT + 1; i++) g.command('a', still);
+  assert.equal(a.pigeon.seeds, 1);
+  assert.equal(g.food[0].n, 4);
+});
+
+test('eating away from food is only a peck', () => {
+  const p = newBody();
+  stepBody(p, { ...still, a: C.ACT_EAT }, []);
+  assert.equal(p.act, C.ACT_PECK);
+});
+
+test('walls stop bullets', () => {
+  const { g, a, b } = duel();
+  const hut = SOLIDS.find((s) => s.kind === 'hut');
+  put(a.pigeon, hut.x, hut.z + hut.hd + 3);
+  put(b.pigeon, hut.x, hut.z - hut.hd - 2);
+  fireAt(g, a, b.pigeon);
+  assert.ok(b.pigeon);
+});
+
+test('a killed player comes back inside a bird that was already there', () => {
+  const { g, a, b } = duel();
+  for (let i = 0; i < 10; i++) g.addNpc(-20 + i * 2, 10);
+  const ids = new Set(g.pigeons.keys());
+  fireAt(g, a, b.pigeon);
+  for (let i = 0; i < C.RESPAWN_TIME / C.DT + 1; i++) g.step();
+  assert.ok(b.pigeon);
+  assert.ok(ids.has(b.pigeon.id));
+  assert.equal(b.pigeon.seeds, C.START_SEEDS);
+});
+
+test('NPCs walk, run, peck, eat and hop, never shoot, and stay on the roof', () => {
+  const g = new Game({ seed: 3 });
+  const seen = new Set();
+  let perched = 0;
+  for (let i = 0; i < 120 / C.DT; i++) {
+    g.step();
+    for (const p of g.pigeonList) {
+      if (p.fly) continue;
+      seen.add(visibleState(p));
+      if (p.grounded && p.y > 0.3) perched++;
+      assert.ok(Math.abs(p.x) < C.ROOF_X && Math.abs(p.z) < C.ROOF_Z && p.y >= 0 && p.y < 2);
+    }
+  }
+  for (const s of [C.S_IDLE, C.S_WALK, C.S_RUN, C.S_PECK, C.S_EAT, C.S_AIR]) assert.ok(seen.has(s), `state ${s}`);
+  assert.ok(perched > 0, 'some hop onto things');
+  assert.equal(g.events.filter((e) => e.e === 'shot').length, 0);
+  assert.equal(g.pigeons.size, C.NPC_COUNT);
+});
+
+test('killed NPCs are replaced by birds flying in', () => {
+  const g = new Game({ seed: 5, npcs: 20 });
+  const pl = g.addPlayer('a', 'Ann');
+  g.addPlayer('b', 'Bob');
+  for (let i = 0; i < 3; i++) g.kill(g.pigeonList.find((p) => !p.owner), pl);
+  for (let i = 0; i < 25 / C.DT; i++) g.step();
+  assert.equal(g.pigeonList.filter((p) => !p.owner && !p.fly).length, 20);
+});
+
+test('snapshots do not say which birds are players', () => {
+  const room = new Room({ seed: 1 });
+  const got = {};
+  for (const id of ['a', 'b']) room.join(id, id, (m) => { got[id] = m; });
+  for (let i = 0; i < 10; i++) room.tick();
+  const mine = got.a.me.id, theirs = got.b.me.id;
+  assert.ok(mine && theirs && mine !== theirs);
+  assert.deepEqual(got.a.birds, got.b.birds);
+  assert.ok(got.a.birds.every((q) => q.length === 7));
+  const { birds, ...rest } = got.a;
+  assert.ok(!JSON.stringify(rest).includes(String(theirs)), 'the other bird is not singled out');
+});
+
+test('a player cannot outrun time by flooding commands', () => {
+  const room = new Room({ seed: 1, npcs: 5 });
+  room.join('a', 'a', () => {});
+  const p = room.game.players.get('a').pigeon;
+  put(p, -2, 0);
+  let s = 0;
+  for (let i = 0; i < 60; i++) {
+    for (let k = 0; k < 5; k++) room.receive('a', { t: 'cmd', s: ++s, m: Math.PI / 2, r: 1 });
+    room.tick();
+  }
+  assert.ok(p.x + 2 < C.RUN_SPEED * 2 * 1.15, `went ${p.x + 2}`);
+});
+
+test('bad input is ignored', () => {
+  const room = new Room({ seed: 1, npcs: 5 });
+  room.join('a', '<b>\u202e  x</b>\n', () => {});
+  assert.equal(room.game.players.get('a').name, '<b> x</b>');
+  for (const m of [null, 5, {}, { t: 'cmd' }, { t: 'cmd', s: 1, m: 'NaN', y: null, p: {}, f: 1, k: 1e99, a: 9 }]) room.receive('a', m);
+  for (let i = 0; i < 10; i++) room.tick();
+  assert.ok(Number.isFinite(room.game.players.get('a').pigeon.x));
+});
+
+test('a match starts with two players, ends on the clock and starts again', () => {
+  const room = new Room({ seed: 1, npcs: 5 });
+  let last;
+  room.join('a', 'a', (m) => { last = m; });
+  for (let i = 0; i < 4; i++) room.tick();
+  assert.equal(last.phase, 'waiting');
+  room.join('b', 'b', () => {});
+  for (let i = 0; i < 4; i++) room.tick();
+  assert.equal(last.phase, 'playing');
+  room.game.players.get('a').score = 300;
+  room.time = 0.1;
+  for (let i = 0; i < 6; i++) room.tick();
+  assert.equal(last.phase, 'over');
+  assert.equal(last.table[0][2], 300);
+  room.time = 0.05;
+  for (let i = 0; i < 6; i++) room.tick();
+  assert.equal(last.phase, 'playing');
+  assert.equal(last.table[0][2], 0);
+});

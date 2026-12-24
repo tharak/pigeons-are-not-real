@@ -1,0 +1,98 @@
+// Everything drawn over the picture. Names come from other people, so they only
+// ever go in as text.
+import { MAX_SEEDS, NPC_KILL_POINTS, PLAYER_KILL_POINTS } from '../shared/config.js';
+
+const $ = (id) => document.getElementById(id);
+const el = (tag, cls, text) => {
+  const e = document.createElement(tag);
+  if (cls) e.className = cls;
+  if (text !== undefined) e.textContent = text;
+  return e;
+};
+const signed = (n) => (n > 0 ? `+${n}` : n < 0 ? `\u2212${-n}` : '0');
+const plain = (n) => (n < 0 ? `\u2212${-n}` : `${n}`);
+const text = (e, s) => { if (e.textContent !== s) e.textContent = s; };
+
+export class Hud {
+  constructor() {
+    this.tableKey = '';
+    $('seeds').append(...Array.from({ length: MAX_SEEDS }, () => el('i')));
+  }
+
+  show(on) { $('hud').hidden = !on; }
+
+  frame({ snap, you, seeds, nearFood, cool }) {
+    const { me, phase, time } = snap;
+    const left = Math.ceil(time);
+    text($('clock'), phase === 'waiting' ? '\u2014' : `${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}`);
+    $('clock').classList.toggle('late', phase === 'playing' && left <= 20);
+
+    [...$('seeds').children].forEach((s, i) => s.classList.toggle('on', i < seeds));
+    $('cross').classList.toggle('empty', seeds === 0);
+    $('cross').classList.toggle('cool', cool > 0);
+    $('cross').hidden = $('seeds').hidden = !me.id;
+
+    const spook = me.spook > 0 && !!me.id;
+    $('spook').hidden = !spook;
+    if (spook) text($('spookT'), String(Math.ceil(me.spook)));
+
+    text($('hint'), !me.id ? '' : seeds === 0 && !nearFood ? 'Out of seeds. Find crumbs and eat to reload.' : nearFood && seeds < MAX_SEEDS ? 'Crumbs in reach: eat to gain a seed.' : '');
+
+    $('dead').hidden = !!me.id || phase === 'over';
+    if (!me.id) {
+      text($('deadBy'), `${me.killedBy} saw through you`);
+      text($('deadT'), `Finding you a new pigeon\u2026 ${Math.ceil(me.respawn)}`);
+    }
+
+    const key = JSON.stringify([snap.table, phase]);
+    if (key === this.tableKey) return;
+    this.tableKey = key;
+    $('table').replaceChildren(...snap.table.map(([id, name, score]) => {
+      const row = el('li', id === you ? 'you' : '');
+      row.append(el('span', '', name), el('b', '', plain(score)));
+      return row;
+    }));
+    $('over').hidden = phase !== 'over';
+    if (phase === 'over') this.results(snap.table, you);
+  }
+
+  results(table, you) {
+    const top = table[0][2], winners = table.filter((r) => r[2] === top);
+    const mine = winners.some((r) => r[0] === you);
+    text($('overTitle'), winners.length > 1 ? 'A tie on the tiles' : mine ? 'You rule the roost' : `${winners[0][1]} rules the roost`);
+    $('overRows').replaceChildren(...table.map(([id, name, score, kills, innocents]) => {
+      const tr = el('tr', id === you ? 'you' : '');
+      tr.append(el('td', '', name), el('td', '', String(kills)), el('td', '', String(innocents)), el('td', '', plain(score)));
+      return tr;
+    }));
+  }
+
+  waiting(on, code) {
+    $('wait').hidden = !on;
+    if (on) text($('waitCode'), code);
+  }
+
+  feed(names, e, you) {
+    const row = el('li', e.by === you || e.victim === you ? 'you' : '');
+    row.append(el('b', '', names.get(e.by) || 'Someone'));
+    if (e.victim) row.append(' shot ', el('b', '', names.get(e.victim) || 'someone'));
+    else row.append(' shot an innocent pigeon');
+    $('feed').append(row);
+    while ($('feed').children.length > 5) $('feed').firstChild.remove();
+    setTimeout(() => row.remove(), 6000);
+  }
+
+  score(points, victim) {
+    const f = el('div', victim ? 'pop good' : 'pop bad');
+    const p = points || (victim ? PLAYER_KILL_POINTS : NPC_KILL_POINTS);
+    f.append(el('b', '', points ? signed(p) : victim ? 'Got one' : 'Oops'), el('span', '', victim ? 'That was no pigeon' : 'That was just a pigeon'));
+    $('pops').replaceChildren(f);
+    setTimeout(() => f.remove(), 1800);
+  }
+
+  clear() {
+    this.tableKey = '';
+    for (const id of ['feed', 'pops', 'table']) $(id).replaceChildren();
+    for (const id of ['over', 'dead', 'spook', 'wait']) $(id).hidden = true;
+  }
+}

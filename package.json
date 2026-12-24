@@ -1,0 +1,17 @@
+{
+  "name": "stool-pigeon",
+  "version": "0.1.0",
+  "private": true,
+  "description": "A third-person shooter where everyone is a pigeon and the flock tells on you.",
+  "type": "module",
+  "scripts": {
+    "start": "node server/index.js",
+    "dev": "node --watch server/index.js",
+    "test": "node --test"
+  },
+  "engines": { "node": ">=20" },
+  "dependencies": {
+    "three": "0.187.0",
+    "ws": "^8.18.0"
+  }
+}
