@@ -44,7 +44,9 @@ button.main:hover { background: #ff7a61; }
 #code { text-align: center; font-weight: 700; padding: 0 6px; }
 /* arrived through a friend's link: joining comes first */
 .invited #onlineForm { order: -1; border: 0; padding: 0 0 4px; }
-.invited #host, .invited #hostNote, .invited #onlineForm label { display: none; }
+.invited #hostNote, .invited #onlineForm label { display: none; }
+.invited #host { order: 1; background: none; color: inherit; box-shadow: inset 0 0 0 2px #241b3633; }
+.invited #host:hover { background: #241b3614; }
 .invited #join { background: var(--coral); color: #2a0d08; font-size: 20px; min-height: 54px; }
 .invited #code { flex: 0 0 104px; min-height: 54px; }
 .invited #join { flex: 1; }
@@ -106,8 +108,8 @@ button.main:hover { background: #ff7a61; }
 #over th:first-child, #over td:first-child { text-align: left; }
 #over .you { background: #ffd9a0; font-weight: 700; }
 #over p { margin: 0; }
-#pause { position: fixed; inset: 0; margin: auto; width: min(380px, 92vw); height: max-content; background: var(--cream); color: var(--ink); border-radius: 12px; padding: 24px; display: grid; gap: 12px; }
-#pause h2 { font-size: 32px; }
+#pause { position: fixed; inset: 0; margin: auto; width: min(380px, 92vw); height: max-content; max-height: 100%; overflow-y: auto; background: var(--cream); color: var(--ink); border-radius: 12px; padding: 24px; display: grid; gap: 12px; }
+#pause h2 { font-size: 28px; }
 #pause p { margin: 0; }
 
 /* thumbs */

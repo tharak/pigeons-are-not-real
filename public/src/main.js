@@ -21,6 +21,11 @@ const store = {
   get(k) { try { return localStorage.getItem(`pigeons-are-not-real.${k}`); } catch { return null; } },
   set(k, v) { try { localStorage.setItem(`pigeons-are-not-real.${k}`, v); } catch { /* private window */ } },
 };
+/** For this tab only, but it outlives a reload. */
+const tab = {
+  get hosting() { try { return sessionStorage.getItem('hosting'); } catch { return null; } },
+  set hosting(code) { try { sessionStorage.setItem('hosting', code); } catch { /* not allowed here */ } },
+};
 const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
 const FEATHERS = [[0x97a3b4, 0x2b303b, 0xe8ecf0], [0x6f7a8c, 0x282c36, 0xaab4c2], [0xb98a72, 0x7c3f30, 0xe7cdbd], [0xf6f3ec, 0xffffff], [0x3c404c, 0x23262e, 0x6a6f7d], [0xe8e4dc, 0x8b95a5], [0xcdbda8, 0xf0e6d8]];
 const SCRAP = [0xb9c4d0, 0x6c7684, 0x353b47, 0xff7a3c]; // what flies off a robot
@@ -71,10 +76,11 @@ const idle = { game: new Game({ seed: 11, npcs: 30 }), line: new Timeline(2.5), 
 
 function begin(connect, code = '') {
   end();
+  $('error').textContent = '';
   const m = match = { code, conn: null, line: null, snap: null, me: new Predictor(), birds: new Map(), corpses: [], owed: 0, names: new Map(), last: null, cooT: 3, later: [], shownK: 0, lead: 0 };
   m.conn = connect({
     onSnap: (s) => { if (match === m) receive(m, s); },
-    onEnd: (why) => { if (match === m) { end(); menu(why); } },
+    onEnd: (why, vacant) => { if (match === m) { end(); menu(why, vacant ? code : ''); } },
   });
   m.line = new Timeline(m.conn.delay);
   paused = false;
@@ -83,6 +89,8 @@ function begin(connect, code = '') {
   $('menu').hidden = true;
   $('pause').hidden = true;
   for (const b of document.querySelectorAll('.copy')) b.hidden = !code;
+  tab.hosting = m.conn.hosting ? code : '';
+  if (code) address(code);
   sound.wake();
   input.start();
 }
@@ -98,9 +106,29 @@ function end() {
   $('pause').hidden = true;
 }
 
-function menu(message = '') {
+/** The address bar shows the invite link during a match, so copying or reloading that works too. */
+function address(code) {
+  const u = new URL(location.href);
+  if (code) u.searchParams.set('room', code);
+  else u.searchParams.delete('room');
+  if (u.href !== location.href) history.replaceState(null, '', u);
+}
+
+let vacant = ''; // a code that friends have and nobody hosts with
+
+/** Back to the menu. `free`: the code of a game that has lost its host, which anyone may now take over. */
+function menu(message = '', free = '', mine = false) {
+  vacant = free;
+  tab.hosting = '';
+  address('');
+  document.body.classList.remove('invited');
   $('menu').hidden = false;
-  $('error').textContent = message;
+  $('onlineTitle').textContent = 'Play with friends';
+  $('join').textContent = 'Join';
+  $('host').textContent = !free ? 'Host a game' : mine ? 'Host it again' : 'Host it yourself';
+  if (free) $('code').value = free;
+  $('error').textContent = !free ? message : `${message} ${mine ? 'Host it again' : 'You can host it yourself'}: the same link and code will work.`;
+  if (message) $('error').scrollIntoView({ block: 'center' }); // on a phone it can be out of sight
 }
 
 function pause() {
@@ -109,7 +137,12 @@ function pause() {
   input.stop();
   sound.hum(0);
   $('pause').hidden = false;
-  $('pauseNote').textContent = match.conn.pausable ? 'The flock is holding its breath.' : 'The match goes on without you.';
+  const { pausable, hosting } = match.conn, alone = match.snap?.phase === 'waiting';
+  $('pauseTitle').textContent = pausable ? 'Paused' : hosting ? 'You are still hosting' : 'You are still in the game';
+  $('pauseNote').textContent = pausable ? 'The flock is holding its breath.'
+    : (alone ? `Friends can join with the code ${match.code}. ` : 'Your bird stands still until you are back. ')
+      + (hosting ? 'You can use other tabs and apps meanwhile, but keep this tab open: the game runs in it.' : '');
+  $('leave').textContent = hosting ? 'End the game for everyone' : 'Leave the game';
   $('resume').focus();
 }
 
@@ -251,6 +284,7 @@ function frame(t) {
 function matchFrame(m, dt, real) {
   if (m.snap) for (m.owed += dt; m.owed >= C.DT; m.owed -= C.DT) playerTick(m);
   m.conn.update(dt);
+  notices(m);
   if (!m.snap) return;
   // online, the others keep moving however slowly this device draws
   m.line.advance(m.conn.pausable ? dt : real);
@@ -322,8 +356,13 @@ function matchFrame(m, dt, real) {
     nearFood: !!me && !!foodNear(me.x, me.z, m.food),
     charge, reach: !!m.aim?.hits, short: m.shortT > 0,
   });
-  const alone = m.snap.phase === 'waiting';
-  hud.waiting(!alone ? '' : m.conn.status || 'Waiting for a friend', !alone || m.conn.status ? '' : m.copied ? 'Invite link copied. Paste it to them.' : `They can join with the code ${m.code}`);
+}
+
+/** The card at the top, for whatever there is to wait for. */
+function notices(m) {
+  if (m.conn.status) hud.waiting(m.conn.status);
+  else if (m.snap?.phase === 'waiting') hud.waiting('Waiting for a friend', m.copied ? 'Invite link copied. Paste it to them.' : `They can join with the code ${m.code}`);
+  else hud.waiting('');
 }
 
 function idleFrame(dt) {
@@ -361,11 +400,12 @@ async function copyInvite(m = match) {
   try { await navigator.clipboard.writeText(inviteLink(m.code)); m.copied = true; } catch { m.copied = false; }
 }
 
+/** Opens a new game, or one that lost its host, so that the link which friends already have works again. */
 function hostGame() {
   store.set('name', $('name').value);
   // letters that cannot be mistaken for one another
   const pick = crypto.getRandomValues(new Uint32Array(6));
-  const code = Array.from(pick, (n) => 'ABCDEFGHJKMNPQRSTUVWXYZ'[n % 23]).join('');
+  const code = vacant || Array.from(pick, (n) => 'ABCDEFGHJKMNPQRSTUVWXYZ'[n % 23]).join('');
   const name = $('name').value || 'Host';
   begin((on) => (way === 'server' ? online : host)({ name, code, ...on }), code);
   copyInvite();
@@ -387,7 +427,12 @@ $('practice').addEventListener('click', () => {
 $('host').addEventListener('click', hostGame);
 $('onlineForm').addEventListener('submit', (e) => { e.preventDefault(); joinGame(); });
 $('resume').addEventListener('click', resume);
-$('leave').addEventListener('click', () => { end(); menu(); });
+$('leave').addEventListener('click', () => {
+  const practising = match.conn.pausable;
+  end();
+  if (practising) $('menu').hidden = false; // as it was, an invitation included
+  else menu();
+});
 $('mute').addEventListener('click', () => $('mute').setAttribute('aria-pressed', sound.toggle()));
 $('menuButton').addEventListener('click', pause);
 for (const b of document.querySelectorAll('.copy')) {
@@ -407,10 +452,12 @@ waysToMeet().then((w) => {
   const wanted = new URLSearchParams(location.search).get('room');
   if (!w || !wanted) return;
   $('code').value = wanted;
-  $('code').value = typed();
+  const code = $('code').value = typed();
+  if (tab.hosting === code) { menu('This page was reloaded, which closed your game.', code, true); return; }
   document.body.classList.add('invited');
   $('onlineTitle').textContent = 'A friend invited you';
   $('join').textContent = 'Join the game';
+  $('host').textContent = 'Or host a new game';
 });
 
 // a handle for the console and for scripted browser checks

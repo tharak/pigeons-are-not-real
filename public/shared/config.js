@@ -1,6 +1,10 @@
 // Every tunable number of the game lives here. The server and the browser
 // both import this file, so a change applies to both at once.
 
+// The website build puts a fingerprint of the game's files here. Two browsers can only
+// share a match when both run the same version.
+export const VERSION = 'dev';
+
 export const TICK_RATE = 30;
 export const DT = 1 / TICK_RATE;
 export const SNAPSHOT_EVERY = 2; // ticks between two snapshots (15 per second)

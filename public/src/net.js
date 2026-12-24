@@ -1,11 +1,12 @@
 // The ways to reach a Room, all with one interface: send(cmd), update(dt),
-// close(), a `status` line to show while waiting, and callbacks onSnap and onEnd.
+// close(), a `status` line to show while waiting, and callbacks onSnap and
+// onEnd(why, vacant), where vacant means that nobody hosts with that code now.
 //
 //   practice()  a match against computer opponents, in this page
 //   host()      a match in this page that friends join, browser to browser
 //   join()      a friend's match, over that same direct connection
 //   online()    a match on server/index.js, when that is what served the page
-import { DT, MEETING_POINT } from '../shared/config.js';
+import { DT, MEETING_POINT, VERSION } from '../shared/config.js';
 import { Room } from '../shared/room.js';
 
 export function practice({ name, bots, onSnap }) {
@@ -34,7 +35,7 @@ let library = null;
 function loadPeer() {
   library ??= new Promise((done, fail) => {
     const s = document.createElement('script');
-    s.src = new URL('../vendor/peerjs/peerjs.min.js', import.meta.url);
+    s.src = new URL('vendor/peerjs/peerjs.min.js', document.baseURI);
     s.onload = () => done(window.Peer);
     s.onerror = () => { library = null; fail(new Error('peerjs did not load')); };
     document.head.append(s);
@@ -56,100 +57,171 @@ function everyTick(fn) {
   return () => { worker.terminate(); URL.revokeObjectURL(code); };
 }
 
+/** Browsers put background tabs to sleep to save power, but not one that holds a lock. Returns how to let go. */
+function stayAwake() {
+  let release = () => {};
+  navigator.locks?.request(`${PREFIX}${Math.random()}`, () => new Promise((r) => { release = r; })).catch(() => {});
+  return () => release();
+}
+
+// Browsers are slow to notice a broken connection, if they do at all. So both sides
+// listen for each other: the host sends snapshots, and friends a sign of life every
+// second even from a background tab. All in seconds without a word:
+const QUIET = 4; // a friend asks for a new connection
+const GIVE_UP = 30; // a friend stops trying
+const KEEP_SEAT = 35; // the host gives up a friend's bird and score
+
 export function host({ name, code, onSnap, onEnd }) {
   const room = new Room();
-  const guests = new Set();
-  let peer = null, over = false, count = 0;
+  const seats = new Map(); // one for each friend: { id, link, quiet: seconds since we heard from them }
+  const sleep = stayAwake();
+  let peer = null, over = false, count = 0, retry = 0;
   const leave = () => peer?.destroy();
   const finish = (why) => {
     if (over) return;
     over = true;
     stop();
+    sleep();
     removeEventListener('pagehide', leave);
-    for (const g of guests) if (g.open) g.send({ t: 'refused', why: 'The host ended the game.' });
+    for (const s of seats.values()) if (s.link.open) s.link.send({ t: 'refused', why: 'The host ended the game.', vacant: true });
     setTimeout(leave, 400); // let that message out first
     if (why) onEnd(why);
   };
   const me = {
-    you: 'host', delay: 2.5, pausable: false, status: 'Opening your rooftop\u2026',
+    you: 'host', delay: 2.5, pausable: false, hosting: true, status: 'Opening your rooftop\u2026',
     send: (cmd) => room.receive('host', { t: 'cmd', ...cmd }),
     update() {},
     close: () => finish(),
   };
   room.join('host', name, (m) => { if (m.t === 'snap') onSnap(m); });
-  const stop = everyTick(() => room.tick());
+  const free = (key) => { room.leave(seats.get(key).id); seats.delete(key); };
+  const stop = everyTick(() => {
+    room.tick();
+    for (const [key, s] of seats) if ((s.quiet += DT) > KEEP_SEAT) free(key);
+    // friends already here do not need the meeting point; new ones do, so keep trying
+    if (peer?.disconnected && !peer.destroyed && (retry += DT) > 3) { retry = 0; peer.reconnect(); }
+  });
 
-  const welcome = (g) => {
-    g.on('open', () => {
-      if (over) return;
-      if (room.full) {
-        g.send({ t: 'refused', why: 'That rooftop is full.' });
-        setTimeout(() => g.close(), 400);
-        return;
+  const welcome = (link) => {
+    const { name: called, seat, v } = link.metadata ?? {};
+    let broke = false; // rather than being closed by the friend
+    const refuse = (why) => { link.send({ t: 'refused', why }); setTimeout(() => link.close(), 400); };
+    /** The friend's own seat: a new one, or the one they had on an earlier connection. */
+    const sit = () => {
+      let s = seats.get(seat);
+      if (s?.link === link) return s;
+      if (s) {
+        const old = s.link;
+        s.link = link;
+        old.close();
+        link.send({ t: 'hello', you: s.id });
+        return s;
       }
-      const id = `p${++count}`;
-      guests.add(g);
-      room.join(id, g.metadata?.name, (m) => {
+      if (room.full) { refuse('That rooftop is full.'); return null; }
+      seats.set(seat, s = { id: `p${++count}`, link, quiet: 0 });
+      room.join(s.id, called, (m) => {
         // someone on a stalled connection skips snapshots instead of piling them up
-        if (g.open && (g.dataChannel?.bufferedAmount ?? 0) < BACKLOG) g.send(m);
+        if (s.link.open && (s.link.dataChannel?.bufferedAmount ?? 0) < BACKLOG) s.link.send(m);
       });
-      g.on('data', (m) => room.receive(id, m));
-      g.on('close', () => { guests.delete(g); room.leave(id); });
+      return s;
+    };
+    link.on('open', () => {
+      if (over) return;
+      if (v !== VERSION) { refuse('You and the host have different versions of the game. Reload this page and join again. If that does not help, the host has to reload theirs.'); return; }
+      sit();
+      link.on('data', (m) => {
+        const s = sit(); // which they may have lost while their computer was asleep
+        if (!s) return;
+        s.quiet = 0;
+        room.receive(s.id, m);
+      });
     });
-    g.on('error', () => g.close());
+    link.on('error', () => { broke = true; link.close(); });
+    link.on('close', () => { if (!broke && seats.get(seat)?.link === link) free(seat); });
   };
 
-  loadPeer().then((Peer) => {
+  const open = (Peer, tries) => {
     if (over) return;
     peer = new Peer(PREFIX + code, MEETING_POINT);
     peer.on('open', () => { me.status = ''; });
     peer.on('connection', welcome);
-    // friends already here do not need the meeting point; new ones do, so keep trying
-    peer.on('disconnected', () => setTimeout(() => { if (!over && !peer.destroyed) peer.reconnect(); }, 3000));
     peer.on('error', (e) => {
       if (!me.status) return; // one guest's trouble, or a blip after we were up and running
-      finish(e.type === 'unavailable-id' ? 'That code is already in use. Host again to get another.' : 'Could not open the game to others. Check your connection and try again.');
+      const taken = e.type === 'unavailable-id';
+      // after a reload, the meeting point may need a moment to forget the page before it
+      if (taken && tries > 1) setTimeout(open, 2000, Peer, tries - 1);
+      else finish(taken ? 'Someone is already hosting with that code. Join them, or host again to get another.' : 'Could not open the game to others. Check your connection and try again.');
     });
-  }).catch(() => finish('Could not open the game to others. Check your connection and try again.'));
+  };
+  loadPeer().then((Peer) => open(Peer, 4)).catch(() => finish('Could not open the game to others. Check your connection and try again.'));
   addEventListener('pagehide', leave);
   return me;
 }
 
 export function join({ name, code, onSnap, onEnd }) {
-  let peer = null, link = null, over = false;
+  const seat = Math.random().toString(36).slice(2); // how the host knows us when we come back
+  const sleep = stayAwake();
+  let peer = null, over = false, asked = 0;
+  let link = null; // the connection in use
+  let next = null; // the one being made
+  let quiet = 0, tried = 0; // seconds since the last snapshot, and since the last attempt to connect
   const leave = () => peer?.destroy();
-  const finish = (why) => {
+  const finish = (why, vacant = false) => {
     if (over) return;
     over = true;
     clearTimeout(patience);
+    clearInterval(watch);
+    sleep();
     removeEventListener('pagehide', leave);
     leave();
-    if (why) onEnd(why);
+    if (why) onEnd(why, vacant);
   };
-  const patience = setTimeout(() => finish('Could not get through to the host. Some mobile and office networks block direct connections: try another network, or let someone else host.'), 25000);
+  const patience = setTimeout(() => finish('Could not get through to the host. Some mobile and office networks block direct connections: try another network, or let someone else host.'), 30000);
   const me = {
     you: null, delay: 4, pausable: false, status: 'Connecting to the host\u2026',
     send: (cmd) => { if (link?.open) link.send({ t: 'cmd', ...cmd }); },
     update() {},
     close: () => finish(),
   };
+
+  const dial = () => {
+    tried = 0;
+    if (next !== link) next?.close();
+    const l = next = peer.connect(PREFIX + code, { reliable: true, serialization: 'json', metadata: { name, seat, v: VERSION } });
+    if (!l) return;
+    let broke = false;
+    l.on('data', (m) => {
+      if (over || !m) return;
+      link = l;
+      if (m.t === 'snap') { quiet = 0; me.status = ''; clearTimeout(patience); onSnap(m); }
+      else if (m.t === 'hello') me.you = m.you;
+      else if (m.t === 'refused') finish(String(m.why), !!m.vacant);
+    });
+    l.on('error', () => { broke = true; l.close(); });
+    // the host closes the old connection once a new one is there, which is no reason to go
+    l.on('close', () => { if (l === link && l === next && !broke) finish('The host left the game.', true); });
+  };
+  // Counted here and not by the clock, so that a computer that was asleep gets its tries too.
+  const watch = setInterval(() => {
+    tried++;
+    if (!link) { if (next && tried > 12) dial(); return; } // the first attempt can get stuck
+    if (link.open) link.send({ t: 'here' });
+    if (++quiet < QUIET) return;
+    me.status = 'No word from the host. Trying again\u2026';
+    if (quiet > GIVE_UP) finish('Lost the connection to the host.', true);
+    else if (tried < 6) return;
+    else if (peer.disconnected) { tried = 0; peer.reconnect(); } else dial();
+  }, 1000);
+
   loadPeer().then((Peer) => {
     if (over) return;
     peer = new Peer(MEETING_POINT);
-    peer.on('open', () => {
-      if (link) return;
-      link = peer.connect(PREFIX + code, { reliable: true, serialization: 'json', metadata: { name } });
-      link.on('data', (m) => {
-        if (over || !m) return;
-        if (m.t === 'snap') { me.status = ''; clearTimeout(patience); onSnap(m); }
-        else if (m.t === 'hello') me.you = m.you;
-        else if (m.t === 'refused') finish(String(m.why));
-      });
-      link.on('close', () => finish('The host left the game.'));
-    });
+    peer.on('open', () => { if (!link || quiet >= QUIET) dial(); });
     peer.on('error', (e) => {
-      if (e.type === 'peer-unavailable') finish('Nobody is hosting with that code. Ask your friend for a fresh link.');
-      else if (me.status) finish('Could not connect. Check your connection and try again.');
+      if (link) return; // the match itself does not need the meeting point
+      if (e.type !== 'peer-unavailable') finish('Could not connect. Check your connection and try again.');
+      else if (++asked < 2) dial(); // the host may have been out of touch for a moment
+      else finish('Nobody is hosting that game right now.', true);
     });
   }).catch(() => finish('Could not connect. Check your connection and try again.'));
   addEventListener('pagehide', leave);

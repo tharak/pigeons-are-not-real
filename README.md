@@ -14,7 +14,11 @@ press **Join the game**. Up to 8 can play, and people can come and go during a m
 The match runs in the host's browser and the others connect straight to it, so there is no server
 to install or pay for. That means:
 
-- The host keeps the tab open. When the host leaves, the match ends.
+- The host keeps the tab open. It can be in the background, behind other tabs and apps.
+- When the host leaves, the match ends, but the link stays good: whoever opens it can press **Host it
+  yourself** (or **Host it again**, after a reload), and the others join with the same link.
+- A friend who loses the connection gets their bird and score back if it returns within half a minute.
+- Everyone needs the same version of the game. The page says so when a reload is needed.
 - The host needs about 0.25 Mbit/s of upload per friend.
 - Some mobile and office networks block direct connections. If a friend cannot get through, try
   another network or let someone else host.
@@ -35,7 +39,8 @@ npm run site       # the plain website, in site/
 ```
 
 `.github/workflows/website.yml` publishes the website to GitHub Pages on each push to the default
-branch. Any host for static files will do.
+branch. Any host for static files will do. The game's files go into a folder named after their contents,
+so a browser that keeps files for a while never mixes two versions.
 
 `npm start` is more than a file server: for pages it serves, matches run in that Node process instead
 of a player's browser. Use it to play on a local network, or for a permanent server on which nobody

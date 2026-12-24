@@ -1,5 +1,6 @@
 // Opens a published copy of the game in two browsers, hosts in one and joins
-// from the other, through the same meeting point real players use.
+// from the other, through the same meeting point real players use. Then the host
+// leaves, and the friend takes the game over under the same link.
 //   node scripts/check-live.js https://someone.github.io/pigeons-are-not-real/
 // Needs playwright-core and Chrome; the website workflow runs it after each deploy.
 import { chromium } from 'playwright-core';
@@ -40,6 +41,27 @@ try {
   await friend.click('#join');
   await Promise.all([playing(host), playing(friend)]);
   console.log('A friend joined and the match is on.');
+
+  await host.keyboard.press('Escape'); // during a match the mouse belongs to the game
+  await host.click('#leave');
+  await friend.waitForFunction(() => document.getElementById('error').textContent);
+  await friend.click('#host');
+  await friend.waitForFunction(() => window.pigeonGame.match?.snap && !window.pigeonGame.match.conn.status);
+  await host.goto(`${url}?room=${code}`);
+  await host.waitForSelector('.invited #join');
+  await host.click('#join');
+  await Promise.all([playing(host), playing(friend)]);
+  console.log('The friend took over, and the link still works.');
+
+  // only for information: some networks allow no direct connection and need this
+  const relay = await friend.evaluate(() => new Promise((done) => {
+    const pc = new RTCPeerConnection({ ...window.peerjs.util.defaultConfig, iceTransportPolicy: 'relay' });
+    pc.onicecandidate = (e) => { if (e.candidate) done('works'); };
+    pc.createDataChannel('x');
+    pc.createOffer().then((o) => pc.setLocalDescription(o));
+    setTimeout(done, 15000, 'does not answer');
+  }));
+  console.log(`The relay for strict networks ${relay}.`);
   failed = false;
 } catch (e) { console.log(`Failed: ${e.message}`); }
 await browser.close();
