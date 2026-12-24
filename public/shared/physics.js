@@ -10,7 +10,7 @@ import { angleDiff, clamp } from './math.js';
 export function newBody(x = 0, z = 0, yaw = 0) {
   return {
     x, y: 0, z, yaw, vy: 0, speed: 0, grounded: true,
-    act: C.ACT_NONE, actT: 0, plantT: 0, cool: 0, seeds: 0,
+    act: C.ACT_NONE, actT: 0, plantT: 0, cool: 0, seeds: 0, charge: 0,
   };
 }
 export const BODY_KEYS = Object.keys(newBody());
@@ -75,11 +75,11 @@ export const foodNear = (x, z, food) =>
 
 /**
  * Advance one pigeon by one tick.
- * cmd: { m: heading or null, r: run, j: jump, a: action, f: fire, y: aim yaw, p: aim pitch }
- * Returns what happened: { fired, done: finished action, hopped }.
+ * cmd: { m: heading or null, r: run, j: jump, a: action, h: hold to charge, f: fire, y: aim yaw, p: aim pitch }
+ * Returns what happened: { fired, range: of that shot, done: finished action, hopped }.
  */
 export function stepBody(p, cmd, food, dt = C.DT) {
-  const out = { fired: false, done: 0, hopped: false };
+  const out = { fired: false, range: 0, done: 0, hopped: false };
   p.cool = Math.max(0, p.cool - dt);
   p.plantT = Math.max(0, p.plantT - dt);
 
@@ -92,7 +92,10 @@ export function stepBody(p, cmd, food, dt = C.DT) {
     p.actT = 0;
     p.speed = 0;
     out.fired = true;
-  }
+    out.range = rangeOf(p.charge);
+    p.charge = 0;
+  } else if (cmd.h && p.cool <= 0 && p.seeds > 0) p.charge = Math.min(1, p.charge + dt / C.CHARGE_TIME);
+  else p.charge = 0;
 
   if (p.act) {
     p.actT -= dt;
@@ -143,6 +146,9 @@ export function stepBody(p, cmd, food, dt = C.DT) {
 }
 
 /** What the other players get to see of a pigeon. */
+/** Players' birds look like robots. */
+export const visibleLook = (p) => (p.owner ? p.look + C.LOOKS : p.look);
+
 export function visibleState(p) {
   if (p.fly) return C.S_FLY;
   if (!p.grounded) return C.S_AIR;
@@ -249,5 +255,19 @@ export function cameraFor(x, y, z, yaw, pitch) {
   return { x: px - dx * back, y: top - dy * back, z: pz - dz * back, dx, dy, dz, back };
 }
 
-/** Where a shot leaves the bird: just in front of the chest. */
-export const muzzleOf = (x, y, z, yaw) => [x + Math.sin(yaw) * 0.45, y + 0.62, z + Math.cos(yaw) * 0.45];
+/** What the crosshair is on. `birds` are the positions of everyone else; `bird` is an index into it, or -1. */
+export function underCrosshair(cam, birds) {
+  let t = rayWorld(cam.x, cam.y, cam.z, cam.dx, cam.dy, cam.dz, C.AIM_RANGE), bird = -1;
+  birds.forEach((b, i) => {
+    const d = rayPigeon(cam.x, cam.y, cam.z, cam.dx, cam.dy, cam.dz, ...b);
+    if (d > cam.back && d < t) { t = d; bird = i; } // birds between camera and shooter do not count
+  });
+  t = Math.max(t, cam.back + 1);
+  return { at: [cam.x + cam.dx * t, cam.y + cam.dy * t, cam.z + cam.dz * t], bird };
+}
+
+/** Where the laser comes out: the open beak. */
+export const mouthOf = (x, y, z, yaw) => [x + Math.sin(yaw) * 0.45, y + 0.8, z + Math.cos(yaw) * 0.45];
+
+export const rangeOf = (charge) => C.RANGE_MIN + (C.RANGE_MAX - C.RANGE_MIN) * charge;
+export const chargeFor = (range) => clamp((range - C.RANGE_MIN) / (C.RANGE_MAX - C.RANGE_MIN), 0, 1);

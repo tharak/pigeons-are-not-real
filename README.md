@@ -1,7 +1,7 @@
 # Pigeons Are Not Real
 
-A third-person shooter for the browser where every player is a pigeon, hidden in a flock of
-ordinary ones on a city rooftop. Find the other players and shoot them. Shoot an innocent bird
+A third-person shooter for the browser where every player is a robot pigeon, hidden in a
+flock of ordinary ones on a city rooftop. Find the other robots and shoot them. Shoot an innocent bird
 and you lose points, and the flock runs from you for a few seconds, which shows everyone where you are.
 
 **Play: https://tharak.github.io/pigeons-are-not-real/**
@@ -46,9 +46,10 @@ has the host's advantages. `MAX_ROOMS` limits the number of matches at once (100
 | | Keyboard and mouse | Touch |
 |---|---|---|
 | Walk / run | WASD / hold Shift | left thumb / Run |
-| Look, shoot | mouse, left click | right thumb, Shoot |
-| Peck | Q or right click | Peck |
-| Eat (reloads one seed) | E, next to crumbs | Eat |
+| Look | mouse | right thumb |
+| Laser | hold left click to charge, let go to fire | hold Laser, let go |
+| Peck, or eat where there are crumbs (gains a seed) | E or right click | Peck |
+| Coo-coo: every pigeon on the roof answers | Q | Coo |
 | Hop | Space | Hop |
 
 ## Rules
@@ -57,12 +58,18 @@ has the host's advantages. `MAX_ROOMS` limits the number of matches at once (100
 |---|---|
 | Shoot a player | +100 |
 | Shoot an NPC | −50, and NPCs near you flee for 7 s |
-| Seeds (ammo) | start with 3, hold 6, eat crumbs for more |
+| Laser range | 6 m for a quick tap, up to 36 m after holding for 1.5 s |
+| Seeds (its fuel) | one per shot; start with 3, hold 6, eat crumbs for more |
 | Match | 4 minutes, highest score wins |
 | Respawn | after 3.5 s you take over an NPC already on the roof |
 
-NPCs walk, run, peck, eat and hop at the same speeds as players and use the same animations.
-They never shoot. All the numbers are in `public/shared/config.js`.
+Players' birds are robots: steel panels, red camera eyes, a blinking antenna, stiff steps and a head
+that pans like a security camera. The laser comes out of the beak, and plates along the back light up
+while it charges, which others can see. Robots keep the paint of the bird they took over, so from
+across the roof they can still pass.
+
+NPCs walk, run, peck, eat and hop at the same speeds as players, but never shoot. All the numbers are
+in `public/shared/config.js`.
 
 ## How it is put together
 
@@ -84,5 +91,4 @@ scripts/         builds the website, and checks a published copy
 One copy of the game decides everything, in the host's browser or on the server. The others send key
 presses and get back positions 15 times a second. Your own bird is predicted locally, and shots are
 checked against what you saw when you fired, so a normal connection delay does not spoil your aim.
-Snapshots never say which birds are players, so a modified client cannot simply highlight them. A
-host's own browser does know, as it runs the match.
+Snapshots mark a player's bird as a robot, as the picture has to show it, but not whose it is.

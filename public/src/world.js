@@ -27,7 +27,7 @@ export class Timeline {
     this.now += Math.abs(err) > 12 ? err : err * Math.min(1, dt * 3);
   }
 
-  /** Calls fn(id, look, x, y, z, yaw, state) for each bird on the roof right now. */
+  /** Calls fn(id, look, x, y, z, yaw, state, charge) for each bird on the roof right now. */
   each(fn) {
     const s = this.snaps;
     if (!s.length) return;
@@ -38,7 +38,7 @@ export class Timeline {
     for (const [id, q] of b.birds) {
       const p = a.birds.get(id) || q;
       fn(id, q[1], lerp(p[2], q[2], t), lerp(p[3], q[3], t), lerp(p[4], q[4], t),
-        p[5] + angleDiff(p[5], q[5]) * t, t < 0.5 ? p[6] : q[6]);
+        p[5] + angleDiff(p[5], q[5]) * t, t < 0.5 ? p[6] : q[6], lerp(p[7] || 0, q[7] || 0, t));
     }
   }
 }
@@ -90,7 +90,7 @@ export class Predictor {
     const { prev: a, body: b, off } = this;
     return {
       x: lerp(a.x, b.x, alpha) + off[0], y: lerp(a.y, b.y, alpha) + off[1], z: lerp(a.z, b.z, alpha) + off[2],
-      yaw: a.yaw + angleDiff(a.yaw, b.yaw) * alpha, state: visibleState(b),
+      yaw: a.yaw + angleDiff(a.yaw, b.yaw) * alpha, state: visibleState(b), charge: b.charge,
     };
   }
 }

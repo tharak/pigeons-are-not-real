@@ -21,10 +21,13 @@ export const JUMP_SPEED = 5.4; // about 0.8 high: enough for ducts and crates on
 export const PECK_TIME = 0.55;
 export const EAT_TIME = 1.5;
 
-// --- shooting
+// --- the laser
 export const SHOT_COOLDOWN = 1;
-export const SHOT_PLANT = 0.4; // seconds a shooter stands still, gun out
-export const SHOT_RANGE = 60;
+export const SHOT_PLANT = 0.4; // seconds a shooter stands still, breathing light
+export const RANGE_MIN = 6; // how far a quick tap reaches
+export const RANGE_MAX = 36; // and a full charge
+export const CHARGE_TIME = 1.5; // seconds of holding the button for a full charge
+export const AIM_RANGE = 60; // how far away the crosshair can be on something
 export const START_SEEDS = 3;
 export const MAX_SEEDS = 6;
 export const MAX_REWIND_TICKS = 12;
@@ -39,6 +42,7 @@ export const SPOOK_RADIUS = 13;
 export const NPC_COUNT = 36;
 export const FOOD_PILES = 5;
 export const FOOD_REACH = 1.5;
+export const COO_PAUSE = 3; // seconds before the flock can be set off cooing again
 
 // --- a match
 export const MATCH_TIME = 240;
@@ -60,7 +64,7 @@ export const S_EAT = 4;
 export const S_AIR = 5;
 export const S_FLY = 6;
 
-export const LOOKS = 7; // plumage variants
+export const LOOKS = 7; // plumage variants; a player's bird is look + LOOKS, the robot in that plumage
 
 // --- hosting from a browser
 // Where the host's and a friend's browser find each other before they connect

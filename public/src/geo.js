@@ -22,6 +22,9 @@ export function part(geo, { at = [0, 0, 0], rot = [0, 0, 0], scale = [1, 1, 1], 
   return geo;
 }
 
+export const ball = (w = 18, h = 14) => new THREE.SphereGeometry(1, w, h);
+export const mix = (a, b, t) => new THREE.Color(a).lerp(new THREE.Color(b), Math.min(1, Math.max(0, t)));
+
 /** Join geometries into one, so that they draw in a single call. */
 export function merge(list) {
   const names = ['position', 'normal', 'color', 'uv'].filter((n) => list.every((g) => g.attributes[n]));

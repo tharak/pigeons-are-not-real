@@ -21,7 +21,7 @@ export class Hud {
 
   show(on) { $('hud').hidden = !on; }
 
-  frame({ snap, you, seeds, nearFood, cool }) {
+  frame({ snap, you, seeds, nearFood, cool, charge, reach, short }) {
     const { me, phase, time } = snap;
     const left = Math.ceil(time);
     text($('clock'), phase === 'waiting' ? '\u2014' : `${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}`);
@@ -30,13 +30,15 @@ export class Hud {
     [...$('seeds').children].forEach((s, i) => s.classList.toggle('on', i < seeds));
     $('cross').classList.toggle('empty', seeds === 0);
     $('cross').classList.toggle('cool', cool > 0);
+    $('cross').classList.toggle('reach', reach);
+    $('cross').style.setProperty('--charge', charge.toFixed(2));
     $('cross').hidden = $('seeds').hidden = !me.id;
 
     const spook = me.spook > 0 && !!me.id;
     $('spook').hidden = !spook;
     if (spook) text($('spookT'), String(Math.ceil(me.spook)));
 
-    text($('hint'), !me.id ? '' : seeds === 0 && !nearFood ? 'Out of seeds. Find crumbs and eat to reload.' : nearFood && seeds < MAX_SEEDS ? 'Crumbs in reach: eat to gain a seed.' : '');
+    text($('hint'), !me.id ? '' : short ? 'Out of range. Hold longer to reach farther.' : seeds === 0 && !nearFood ? 'Out of seeds. Find crumbs and peck at them.' : nearFood && seeds < MAX_SEEDS ? 'Crumbs in reach: peck to gain a seed.' : '');
 
     $('dead').hidden = !!me.id || phase === 'over';
     if (!me.id) {

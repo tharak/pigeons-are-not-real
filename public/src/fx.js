@@ -1,8 +1,9 @@
-// Short-lived things: feathers, dust, muzzle flashes, tracers.
+// Short-lived things: feathers, sparks, glows and laser beams.
 import * as THREE from 'three';
 import { canvasTexture } from './geo.js';
 
 const MAX = 220;
+export const BEAM_TIME = 0.45;
 
 export class Effects {
   constructor(scene) {
@@ -19,9 +20,9 @@ export class Effects {
 
     const glow = canvasTexture(64, 64, (g) => {
       const r = g.createRadialGradient(32, 32, 0, 32, 32, 32);
-      r.addColorStop(0, 'rgba(255,250,225,1)');
-      r.addColorStop(0.3, 'rgba(255,190,90,.9)');
-      r.addColorStop(1, 'rgba(255,120,40,0)');
+      r.addColorStop(0, 'rgba(240,252,255,1)');
+      r.addColorStop(0.3, 'rgba(95,200,255,.9)');
+      r.addColorStop(1, 'rgba(40,110,255,0)');
       g.fillStyle = r;
       g.fillRect(0, 0, 64, 64);
     });
@@ -31,11 +32,13 @@ export class Effects {
       scene.add(s);
       return { s, t: 0 };
     });
-    const line = new THREE.CylinderGeometry(0.018, 0.018, 1, 5);
-    line.rotateX(Math.PI / 2);
-    line.translate(0, 0, 0.5);
-    this.tracers = Array.from({ length: 8 }, () => {
-      const m = new THREE.Mesh(line, new THREE.MeshBasicMaterial({ color: 0xfff0b8, transparent: true, depthWrite: false }));
+    const rod = (r) => new THREE.CylinderGeometry(r, r * 0.6, 1, 10, 1, true).rotateX(Math.PI / 2).translate(0, 0, 0.5);
+    // drawn from the outside in
+    const layers = [[0.16, 0x2f8dff, 0.3], [0.09, 0x58ccff, 0.65], [0.042, 0xffffff, 1]].map(([r, color, opacity]) =>
+      [rod(r), new THREE.MeshBasicMaterial({ color, opacity, transparent: true, depthWrite: false, toneMapped: false })]);
+    this.beams = Array.from({ length: 8 }, () => {
+      const m = new THREE.Group();
+      m.add(...layers.map(([g, mat], i) => Object.assign(new THREE.Mesh(g, mat), { renderOrder: i + 1 })));
       m.visible = false;
       scene.add(m);
       return { m, t: 0 };
@@ -55,27 +58,26 @@ export class Effects {
     }
   }
 
-  dust(x, y, z) {
-    for (let i = 0; i < 7; i++) {
-      this.bit(x, y + 0.03, z, (Math.random() - 0.5) * 2.4, Math.random() * 2.2, (Math.random() - 0.5) * 2.4, 0xd9c7ac, 0.5, 0.4, 3);
+  sparks(x, y, z) {
+    for (let i = 0; i < 12; i++) {
+      this.bit(x, y + 0.03, z, (Math.random() - 0.5) * 4, Math.random() * 3, (Math.random() - 0.5) * 4, i % 3 ? 0x8fe2ff : 0xffffff, 0.5, 0.3, 3);
     }
   }
 
-  flash(x, y, z) {
+  flash(x, y, z, time = 0.09, size = 0.9) {
     const f = this.flashes.reduce((a, b) => (a.t < b.t ? a : b));
-    f.t = 0.09;
+    f.t = time;
     f.s.position.set(x, y, z);
-    f.s.scale.setScalar(0.9 + Math.random() * 0.4);
+    f.s.scale.setScalar(size * (1 + Math.random() * 0.4));
     f.s.visible = true;
   }
 
-  tracer(a, b) {
-    const q = this.tracers.reduce((m, n) => (m.t < n.t ? m : n));
-    q.t = 0.16;
-    q.m.position.set(...a);
-    q.m.lookAt(...b);
-    q.m.scale.set(1, 1, Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2]));
+  /** A laser from mouth(), which is asked again each frame, to a fixed point. */
+  beam(mouth, to) {
+    const q = this.beams.reduce((m, n) => (m.t < n.t ? m : n));
+    Object.assign(q, { t: BEAM_TIME, mouth, to });
     q.m.visible = true;
+    this.flash(...to, BEAM_TIME, 0.55);
   }
 
   update(dt) {
@@ -99,11 +101,15 @@ export class Effects {
     mesh.instanceMatrix.needsUpdate = true;
     mesh.instanceColor.needsUpdate = true;
     for (const f of this.flashes) if (f.s.visible && (f.t -= dt) <= 0) f.s.visible = false;
-    for (const q of this.tracers) {
+    for (const q of this.beams) {
       if (!q.m.visible) continue;
       q.t -= dt;
-      q.m.material.opacity = Math.max(0, q.t / 0.16);
-      if (q.t <= 0) q.m.visible = false;
+      if (q.t <= 0) { q.m.visible = false; continue; }
+      const [x, y, z] = q.mouth(), age = BEAM_TIME - q.t;
+      const wide = Math.min(1, q.t / 0.16) * (1 + Math.sin(age * 90) * 0.18);
+      q.m.position.set(x, y, z);
+      q.m.lookAt(...q.to);
+      q.m.scale.set(wide, wide, Math.hypot(q.to[0] - x, q.to[1] - y, q.to[2] - z) * Math.min(1, age / 0.05 + 0.2));
     }
   }
 }

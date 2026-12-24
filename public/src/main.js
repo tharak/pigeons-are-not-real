@@ -1,7 +1,8 @@
 import * as THREE from 'three';
 import * as C from '../shared/config.js';
 import { Game } from '../shared/game.js';
-import { cameraFor, foodNear, muzzleOf, visibleState } from '../shared/physics.js';
+import { dist2d, yawTo } from '../shared/math.js';
+import { cameraFor, foodNear, mouthOf, rangeOf, underCrosshair, visibleState } from '../shared/physics.js';
 import { Sound } from './audio.js';
 import { Bird, BirdPainter } from './birds.js';
 import { Food } from './food.js';
@@ -19,6 +20,7 @@ const store = {
 };
 const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
 const FEATHERS = [[0x97a3b4, 0x2b303b, 0xe8ecf0], [0x6f7a8c, 0x282c36, 0xaab4c2], [0xb98a72, 0x7c3f30, 0xe7cdbd], [0xf6f3ec, 0xffffff], [0x3c404c, 0x23262e, 0x6a6f7d], [0xe8e4dc, 0x8b95a5], [0xcdbda8, 0xf0e6d8]];
+const SCRAP = [0xb9c4d0, 0x6c7684, 0x353b47, 0xff7a3c]; // what flies off a robot
 
 // --- the picture ----------------------------------------------------------
 
@@ -86,6 +88,7 @@ function end() {
   match = null;
   paused = false;
   input.stop();
+  sound.hum(0);
   hud.show(false);
   $('pause').hidden = true;
 }
@@ -99,6 +102,7 @@ function pause() {
   if (!match || paused) return;
   paused = true;
   input.stop();
+  sound.hum(0);
   $('pause').hidden = false;
   $('pauseNote').textContent = match.conn.pausable ? 'The flock is holding its breath.' : 'The match goes on without you.';
   $('resume').focus();
@@ -129,21 +133,20 @@ function receive(m, snap) {
 function happen(m, e) {
   const you = m.conn.you;
   if (e.e === 'shot') {
-    const [x, y, z] = e.from;
-    fx.tracer(e.from, e.to);
-    if (e.id !== m.me.id) {
-      m.birds.get(e.id)?.shoot();
-      fx.flash(x, y, z);
-      sound.shot({ x, z });
-    }
-    if (!e.hit) fx.dust(...e.to);
+    const [x, y, z] = e.from, [tx, ty, tz] = e.to, b = m.birds.get(e.id);
+    // from the beak as drawn, which can be a moment behind the news
+    fx.beam(() => (b ? mouthOf(b.x, b.y, b.z, yawTo(b.x, b.z, tx, tz)) : e.from), e.to);
+    b?.shoot(Math.max(-0.7, Math.min(0.5, Math.atan2(ty - y, dist2d(x, z, tx, tz)))));
+    if (e.id !== m.me.id) sound.laser({ x, z });
+    if (!e.hit) fx.sparks(...e.to);
   } else if (e.e === 'kill') {
     const b = m.birds.get(e.id);
     if (b) {
       m.birds.delete(e.id);
       b.dead = 0.001;
       m.corpses.push(b);
-      fx.feathers(b.x, b.y, b.z, FEATHERS[b.look] || FEATHERS[0]);
+      fx.feathers(b.x, b.y, b.z, b.robot ? SCRAP : FEATHERS[b.look] || FEATHERS[0]);
+      if (b.robot) fx.flash(b.x, b.y + 0.5, b.z);
       sound.squawk(b);
       if (!e.victim) sound.scatter(b);
     }
@@ -153,32 +156,43 @@ function happen(m, e) {
       if (e.victim) sound.win(); else sound.oops();
     }
   } else if (e.e === 'seed') sound.seed();
+  else if (e.e === 'coo') {
+    m.cooT = 3;
+    const near = [...m.birds.values()].sort((a, b) => dist2d(a.x, a.z, sound.ear.x, sound.ear.z) - dist2d(b.x, b.z, sound.ear.x, sound.ear.z));
+    near.forEach((b, i) => {
+      const when = Math.random() * 0.6;
+      b.call(when);
+      if (i < 12) sound.coo(b, { call: true, when }); // the rest would only be mud
+    });
+  }
 }
 
 /** Read the controls and run the local bird one tick ahead of the server. */
 function playerTick(m) {
-  const cmd = paused ? { m: null, r: false, j: false, a: 0, f: false, y: input.yaw, p: input.pitch } : input.take();
+  const cmd = paused ? { m: null, r: false, j: false, a: 0, c: false, h: false, f: false, y: input.yaw, p: input.pitch } : input.take();
   if (!m.me.body || m.snap.phase === 'over') return;
   const b = m.me.body;
   if (cmd.f && b.seeds === 0) sound.empty();
   const out = m.me.step(cmd, m.food);
   m.conn.send({
-    s: out.s, m: cmd.m, r: +cmd.r, j: +cmd.j, a: cmd.a, f: +cmd.f, y: cmd.y, p: cmd.p, k: m.line.now,
+    s: out.s, m: cmd.m, r: +cmd.r, j: +cmd.j, a: cmd.a, c: +cmd.c, h: +cmd.h, f: +cmd.f, y: cmd.y, p: cmd.p, k: m.line.now,
   });
   if (out.fired) {
-    m.birds.get(m.me.id)?.shoot();
-    fx.flash(...muzzleOf(b.x, b.y, b.z, b.yaw));
-    sound.shot(b);
+    m.birds.get(m.me.id)?.shoot(); // the beam itself follows when the rules have said where it ends
+    fx.flash(...mouthOf(b.x, b.y, b.z, b.yaw));
+    sound.laser(b);
     m.kick = 1;
+    if (m.aim?.bird && m.aim.far > out.range) m.shortT = 2.5;
   }
   if (out.hopped) sound.hop(b);
   if (b.act && b.actT > (b.act === C.ACT_EAT ? C.EAT_TIME : C.PECK_TIME) - C.DT / 2) for (let i = 0; i < (b.act === C.ACT_EAT ? 4 : 1); i++) setTimeout(() => sound.peck(b), 120 + i * 370);
 }
 
-function show(birds, id, look, x, y, z, yaw, state, dt) {
+function show(birds, id, look, x, y, z, yaw, state, charge, dt) {
   let b = birds.get(id);
   if (!b) birds.set(id, b = new Bird(id, look));
   b.look = look;
+  b.charge = charge;
   b.seen = true;
   b.place(x, y, z, yaw, state, dt);
   b.animate(dt);
@@ -203,7 +217,7 @@ function frame(t) {
   last = t;
   const frozen = paused && match?.conn.pausable;
   if (!frozen) clock += dt;
-  painter.begin();
+  painter.begin(camera);
   if (match) matchFrame(match, frozen ? 0 : dt, real);
   else idleFrame(dt);
   painter.end();
@@ -221,8 +235,12 @@ function matchFrame(m, dt, real) {
 
   const me = m.me.body ? m.me.shown(m.owed / C.DT, dt) : null;
   let hideMe = false;
+  m.aim = null;
   if (me) {
     const cam = cameraFor(me.x, me.y, me.z, input.yaw, input.pitch);
+    const { at, bird } = underCrosshair(cam, [...m.birds.values()].filter((b) => b.id !== m.me.id).map((b) => [b.x, b.y, b.z]));
+    const from = mouthOf(me.x, me.y, me.z, input.yaw);
+    m.aim = { bird: bird >= 0, far: Math.hypot(at[0] - from[0], at[1] - from[1], at[2] - from[2]) };
     hideMe = cam.back < 1.1;
     m.kick = Math.max(0, (m.kick || 0) - dt * 7);
     camera.position.set(cam.x, cam.y + (calm ? 0 : m.kick * 0.03), cam.z);
@@ -238,14 +256,16 @@ function matchFrame(m, dt, real) {
   }
   sound.ear = { x: camera.position.x, z: camera.position.z, yaw: input.yaw };
 
-  m.line.each((id, look, x, y, z, yaw, state) => {
+  sound.hum(paused ? 0 : m.me.body?.charge ?? 0);
+
+  m.line.each((id, look, x, y, z, yaw, state, charge) => {
     if (id === m.me.id && me) return;
     if (m.corpses.some((c) => c.id === id)) return; // the picture lags the news
-    painter.draw(show(m.birds, id, look, x, y, z, yaw, state, dt));
+    painter.draw(show(m.birds, id, look, x, y, z, yaw, state, charge, dt));
   });
   if (me) {
     const look = m.snap.birds.find((b) => b[0] === m.me.id)?.[1] ?? 0;
-    const b = show(m.birds, m.me.id, look, me.x, me.y, me.z, me.yaw, me.state, dt);
+    const b = show(m.birds, m.me.id, look, me.x, me.y, me.z, me.yaw, me.state, me.charge, dt);
     if (!hideMe) painter.draw(b);
   }
   sweep(m.birds);
@@ -266,9 +286,12 @@ function matchFrame(m, dt, real) {
     const all = [...m.birds.values()];
     sound.coo(all[Math.floor(Math.random() * all.length)]);
   }
+  m.shortT = Math.max(0, (m.shortT || 0) - dt);
+  const charge = m.me.body?.charge ?? 0;
   hud.frame({
     snap: m.snap, you: m.conn.you, seeds: m.me.body?.seeds ?? 0, cool: m.me.body?.cool ?? 0,
     nearFood: !!me && !!foodNear(me.x, me.z, m.food),
+    charge, reach: !!m.aim?.bird && m.aim.far <= rangeOf(charge), short: m.shortT > 0,
   });
   const alone = m.snap.phase === 'waiting';
   hud.waiting(!alone ? '' : m.conn.status || 'Waiting for a friend', !alone || m.conn.status ? '' : m.copied ? 'Invite link copied. Paste it to them.' : `They can join with the code ${m.code}`);
@@ -280,11 +303,12 @@ function idleFrame(dt) {
     g.step();
     g.events = [];
     if (g.tick % 2) continue;
-    idle.line.push({ k: g.tick, birds: g.pigeonList.map((p) => [p.id, p.look, p.x, p.y, p.z, p.yaw, visibleState(p)]) });
+    // a few robots among them, to show what to look for
+    idle.line.push({ k: g.tick, birds: g.pigeonList.map((p, i) => [p.id, [3, 11, 28].includes(i) ? p.look + C.LOOKS : p.look, p.x, p.y, p.z, p.yaw, visibleState(p)]) });
   }
   idle.line.advance(dt);
   crumbs.set(g.food);
-  idle.line.each((id, look, x, y, z, yaw, state) => painter.draw(show(idle.birds, id, look, x, y, z, yaw, state, dt)));
+  idle.line.each((id, look, x, y, z, yaw, state) => painter.draw(show(idle.birds, id, look, x, y, z, yaw, state, 0, dt)));
   sweep(idle.birds);
   ring.visible = false;
   const a = 0.55 + (calm ? 0 : Math.sin(clock * 0.05) * 0.3);

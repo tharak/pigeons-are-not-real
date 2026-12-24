@@ -6,7 +6,7 @@ import { hearShot, makeHunter, thinkHunter } from './hunter.js';
 import { angleDiff, clamp, dist2d, lerp, makeRng, yawTo } from './math.js';
 import { randomFreePoint } from './nav.js';
 import { makeBrain, thinkNpc } from './npc.js';
-import { cameraFor, foodNear, muzzleOf, newBody, rayPigeon, rayWorld, stepBody } from './physics.js';
+import { cameraFor, foodNear, mouthOf, newBody, rayPigeon, rayWorld, stepBody, underCrosshair } from './physics.js';
 
 export class Game {
   constructor({ seed = Date.now(), npcs = C.NPC_COUNT } = {}) {
@@ -21,6 +21,7 @@ export class Game {
     this.threats = []; // pigeons the flock is fleeing from right now
     this.events = [];
     this.history = [];
+    this.cooT = 0;
     this.scoring = true;
     for (let i = 0; i < npcs; i++) {
       const [x, z] = randomFreePoint(this.rng);
@@ -94,8 +95,8 @@ export class Game {
   }
 
   /**
-   * A player spawns by quietly taking over an NPC that is already on the roof,
-   * so nobody can spot a newcomer by watching for one.
+   * A player spawns by taking over an NPC that is already on the roof, usually
+   * well away from the others. From then on it looks like a robot.
    */
   possess(pl) {
     const others = [...this.players.values()].filter((o) => o !== pl && o.pigeon).map((o) => o.pigeon);
@@ -145,12 +146,21 @@ export class Game {
     const p = pl?.pigeon;
     if (!p) return;
     const out = stepBody(p, cmd, this.food);
-    if (out.fired) this.shoot(pl, cmd.y, cmd.p, viewTick);
+    if (cmd.c) this.coo();
+    if (out.fired) this.shoot(pl, cmd.y, cmd.p, viewTick, out.range);
     if (out.done === C.ACT_EAT) this.eat(p);
+  }
+
+  /** One player calls and every bird on the roof answers, so the call gives nobody away. */
+  coo() {
+    if (this.cooT > 0) return;
+    this.cooT = C.COO_PAUSE;
+    this.events.push({ e: 'coo' });
   }
 
   step() {
     this.tick++;
+    this.cooT = Math.max(0, this.cooT - C.DT);
     this.threats = [...this.players.values()].filter((q) => q.spookT > 0 && q.pigeon).map((q) => q.pigeon);
 
     for (const p of this.pigeonList) {
@@ -192,7 +202,7 @@ export class Game {
       cmd.y = yawTo(p.x, p.z, shoot[0], shoot[2]);
     }
     const out = stepBody(p, cmd, this.food);
-    if (out.fired) this.resolveShot(pl, shoot, this.tick);
+    if (out.fired) this.resolveShot(pl, shoot, this.tick, out.range);
     if (out.done === C.ACT_EAT) this.eat(p);
   }
 
@@ -238,27 +248,21 @@ export class Game {
   }
 
   /** A human shot: find what the crosshair is on, then shoot at that. */
-  shoot(pl, yaw, pitch, viewTick) {
+  shoot(pl, yaw, pitch, viewTick, range) {
     const p = pl.pigeon;
     const cam = cameraFor(p.x, p.y, p.z, yaw, pitch);
-    let t = rayWorld(cam.x, cam.y, cam.z, cam.dx, cam.dy, cam.dz, C.SHOT_RANGE);
     const at = this.positionsAt(viewTick);
-    for (const o of this.pigeonList) {
-      if (o === p) continue;
-      const d = rayPigeon(cam.x, cam.y, cam.z, cam.dx, cam.dy, cam.dz, ...at(o.id));
-      if (d > cam.back && d < t) t = d; // birds between camera and shooter do not count
-    }
-    t = Math.max(t, cam.back + 1);
-    this.resolveShot(pl, [cam.x + cam.dx * t, cam.y + cam.dy * t, cam.z + cam.dz * t], viewTick);
+    const target = underCrosshair(cam, this.pigeonList.filter((o) => o !== p).map((o) => at(o.id)));
+    this.resolveShot(pl, target.at, viewTick, range);
   }
 
-  resolveShot(pl, target, viewTick) {
+  resolveShot(pl, target, viewTick, range) {
     const p = pl.pigeon;
-    const [mx, my, mz] = muzzleOf(p.x, p.y, p.z, p.yaw);
+    const [mx, my, mz] = mouthOf(p.x, p.y, p.z, p.yaw);
     let dx = target[0] - mx, dy = target[1] - my, dz = target[2] - mz;
     const len = Math.hypot(dx, dy, dz) || 1;
     dx /= len; dy /= len; dz /= len;
-    let t = rayWorld(mx, my, mz, dx, dy, dz, C.SHOT_RANGE);
+    let t = rayWorld(mx, my, mz, dx, dy, dz, range);
     let hit = null;
     const at = this.positionsAt(viewTick);
     for (const o of this.pigeonList) {

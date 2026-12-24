@@ -4,7 +4,7 @@
 import * as C from './config.js';
 import { angleDiff, dist2d, yawTo } from './math.js';
 import { goTo, makeBrain, thinkNpc } from './npc.js';
-import { canSee } from './physics.js';
+import { canSee, chargeFor } from './physics.js';
 
 const SIGHT = 20;
 const SHOOT_FROM = 15;
@@ -63,6 +63,7 @@ export function thinkHunter(h, me, g, dt = C.DT) {
     if (o && score > top) { top = score; prey = o; }
   }
   h.lie = Math.max(0, h.lie - dt);
+  let charging = false;
 
   if (prey && me.seeds > 0 && h.lie <= 0) {
     if (h.prey !== prey.id) { h.prey = prey.id; h.aim = 0.55 + r() * 0.6; h.repath = 0; }
@@ -70,7 +71,8 @@ export function thinkHunter(h, me, g, dt = C.DT) {
     const visible = d < SHOOT_FROM && sees(me, prey);
     if (visible) {
       h.aim -= dt;
-      if (h.aim <= 0 && me.cool <= 0 && !me.act) {
+      charging = true;
+      if (h.aim <= 0 && me.cool <= 0 && !me.act && me.charge >= chargeFor(d + 1)) {
         h.aim = 0.9 + r() * 0.8;
         h.lie = r() < 0.4 ? 2 + r() * 2 : 0; // sometimes melt back into the crowd
         const err = 0.03 + (prey.speed > 0.5 ? 0.035 : 0);
@@ -78,7 +80,7 @@ export function thinkHunter(h, me, g, dt = C.DT) {
         const y = prey.y + 0.45 + (r() + r() - 1) * err * d;
         return { cmd: idleCmd(), shoot: [me.x + Math.sin(a) * d, y, me.z + Math.cos(a) * d] };
       }
-      if (d < 8) return { cmd: turnToward(me, prey), shoot: null };
+      if (d < 8) return { cmd: { ...turnToward(me, prey), h: true }, shoot: null };
     }
     h.repath -= dt;
     if (h.repath <= 0 || !h.brain.path) {
@@ -92,7 +94,7 @@ export function thinkHunter(h, me, g, dt = C.DT) {
       goTo(me, h.brain, f.x + r() - 0.5, f.z + r() - 0.5, 'eat');
     }
   }
-  return { cmd: thinkNpc(me, g, dt), shoot: null };
+  return { cmd: { ...thinkNpc(me, g, dt), h: charging }, shoot: null };
 }
 
 const idleCmd = () => ({ m: null, r: false, j: false, a: 0 });

@@ -31,7 +31,10 @@ function duel({ npcs = 0 } = {}) {
   a.pigeon.cool = b.pigeon.cool = 0;
   return { g, a, b };
 }
-const fireAt = (g, pl, o) => g.command(pl.id, { ...still, f: true, ...aimAt(pl.pigeon, o) });
+const fireAt = (g, pl, o, charge = 1) => {
+  pl.pigeon.charge = charge;
+  g.command(pl.id, { ...still, f: true, ...aimAt(pl.pigeon, o) });
+};
 
 test('shooting the other player scores and does not scare the flock', () => {
   const { g, a, b } = duel();
@@ -119,6 +122,52 @@ test('a killed player comes back inside a bird that was already there', () => {
   assert.equal(b.pigeon.seeds, C.START_SEEDS);
 });
 
+test('the laser reaches farther the longer it is charged', () => {
+  const shootFrom = (dist, seconds) => {
+    const { g, a, b } = duel();
+    put(a.pigeon, -4, -12, 0);
+    put(b.pigeon, -4 + dist, -12);
+    for (let i = 0; i < Math.round(seconds * C.TICK_RATE); i++) g.command('a', { ...still, h: true });
+    g.command('a', { ...still, f: true, ...aimAt(a.pigeon, b.pigeon) });
+    return a.kills;
+  };
+  assert.equal(shootFrom(5, 0), 1, 'a tap reaches a neighbour');
+  assert.equal(shootFrom(15, 0), 0, 'but not across the roof');
+  assert.equal(shootFrom(15, 0.3), 0);
+  assert.equal(shootFrom(15, 0.6), 1);
+  assert.equal(shootFrom(30, 0.6), 0);
+  assert.equal(shootFrom(30, C.CHARGE_TIME), 1, 'a full charge does');
+});
+
+test('a charge is lost when let go, and needs a seed and a cool laser', () => {
+  const { g, a } = duel();
+  const p = a.pigeon;
+  g.command('a', { ...still, h: true });
+  assert.ok(p.charge > 0);
+  g.command('a', still);
+  assert.equal(p.charge, 0);
+  p.cool = 0.5;
+  g.command('a', { ...still, h: true });
+  assert.equal(p.charge, 0);
+  Object.assign(p, { cool: 0, seeds: 0 });
+  g.command('a', { ...still, h: true });
+  assert.equal(p.charge, 0);
+});
+
+test('one call sets the whole flock cooing, without naming the caller', () => {
+  const room = new Room({ seed: 1 });
+  const heard = { a: [], b: [] };
+  for (const id of ['a', 'b']) room.join(id, id, (m) => heard[id].push(...(m.ev || []).filter((e) => e.e === 'coo')));
+  const call = (s) => { room.receive('a', { t: 'cmd', s, m: null, c: 1 }); for (let i = 0; i < 4; i++) room.tick(); };
+  call(1);
+  assert.deepEqual(heard, { a: [{ e: 'coo' }], b: [{ e: 'coo' }] });
+  call(2);
+  assert.equal(heard.b.length, 1, 'they need a breath first');
+  for (let i = 0; i < C.COO_PAUSE * C.TICK_RATE; i++) room.tick();
+  call(3);
+  assert.equal(heard.b.length, 2);
+});
+
 test('NPCs walk, run, peck, eat and hop, never shoot, and stay on the roof', () => {
   const g = new Game({ seed: 3 });
   const seen = new Set();
@@ -147,7 +196,7 @@ test('killed NPCs are replaced by birds flying in', () => {
   assert.equal(g.pigeonList.filter((p) => !p.owner && !p.fly).length, 20);
 });
 
-test('snapshots do not say which birds are players', () => {
+test('players look like robots, and nothing says which one is whose', () => {
   const room = new Room({ seed: 1 });
   const got = {};
   for (const id of ['a', 'b']) room.join(id, id, (m) => { got[id] = m; });
@@ -156,8 +205,13 @@ test('snapshots do not say which birds are players', () => {
   assert.ok(mine && theirs && mine !== theirs);
   assert.deepEqual(got.a.birds, got.b.birds);
   assert.ok(got.a.birds.every((q) => q.length === 7));
+  const robots = () => got.a.birds.filter((q) => q[1] >= C.LOOKS).map((q) => q[0]);
+  assert.deepEqual(robots(), [mine, theirs].sort((x, y) => x - y));
   const { birds, ...rest } = got.a;
   assert.ok(!JSON.stringify(rest).includes(String(theirs)), 'the other bird is not singled out');
+  room.leave('b');
+  for (let i = 0; i < 2; i++) room.tick();
+  assert.deepEqual(robots(), [got.a.me.id], 'an abandoned bird is a pigeon again');
 });
 
 test('a player cannot outrun time by flooding commands', () => {

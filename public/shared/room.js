@@ -4,7 +4,7 @@
 import * as C from './config.js';
 import { Game } from './game.js';
 import { clamp } from './math.js';
-import { BODY_KEYS, PITCH_MAX, PITCH_MIN, visibleState } from './physics.js';
+import { BODY_KEYS, PITCH_MAX, PITCH_MIN, visibleLook, visibleState } from './physics.js';
 
 const BOT_NAMES = ['Gertrude', 'Sir Coos', 'Crumbsworth', 'Beaky', 'Lord Flap', 'Dovetail', 'Pidge'];
 const round = (v) => Math.round(v * 100) / 100;
@@ -55,6 +55,8 @@ export class Room {
         r: msg.r === 1,
         j: msg.j === 1,
         a: msg.a === C.ACT_PECK || msg.a === C.ACT_EAT ? msg.a : 0,
+        h: msg.h === 1,
+        c: msg.c === 1,
         f: msg.f === 1 && finite(msg.y) && finite(msg.p),
         y: finite(msg.y) ? msg.y : 0,
         p: finite(msg.p) ? clamp(msg.p, PITCH_MIN, PITCH_MAX) : 0,
@@ -113,9 +115,10 @@ export class Room {
 
   broadcast() {
     const g = this.game;
-    // Birds are listed by id, with nothing that tells a player from an NPC.
+    // A robot's look says that it is a player, but nothing says which one.
     const birds = [...g.pigeonList].sort((a, b) => a.id - b.id)
-      .map((p) => [p.id, p.look, round(p.x), round(p.y), round(p.z), round(p.yaw % (Math.PI * 2)), visibleState(p)]);
+      .map((p) => [p.id, visibleLook(p), round(p.x), round(p.y), round(p.z), round(p.yaw % (Math.PI * 2)), visibleState(p),
+        ...(p.charge ? [Math.ceil(p.charge * 20) / 20] : [])]); // everyone can see a laser charging
     const food = g.food.map((f) => [f.id, round(f.x), round(f.z), f.n]);
     const table = [...g.players.values()]
       .map((p) => [p.id, p.name, p.score, p.kills, p.innocents])

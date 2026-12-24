@@ -38,7 +38,7 @@ function shootAcross(oneWay, jitter = 0) {
     line.advance(C.DT);
     room.receive('b', { t: 'cmd', s: now, m: now % 60 < 30 ? 0 : Math.PI, r: 1 }); // back and forth
     if (snap && me.body) {
-      const cmd = { m: now < 40 ? 0.4 : null, r: false, j: false, a: 0, f: now === 50, y: 0, p: 0 };
+      const cmd = { m: now < 40 ? 0.4 : null, r: false, j: false, a: 0, h: now < 50, f: now === 50, y: 0, p: 0 };
       if (cmd.f) {
         let seen;
         line.each((id, look, x, y, z) => { if (id === b.pigeon.id) seen = { x, z }; });
@@ -50,7 +50,7 @@ function shootAcross(oneWay, jitter = 0) {
         }
       }
       const { s } = me.step(cmd, []);
-      toServer.push({ at: now + wait(), m: { t: 'cmd', s, m: cmd.m, r: 0, j: 0, a: 0, f: +cmd.f, y: cmd.y, p: cmd.p, k: line.now } });
+      toServer.push({ at: now + wait(), m: { t: 'cmd', s, m: cmd.m, r: 0, j: 0, a: 0, h: +cmd.h, f: +cmd.f, y: cmd.y, p: cmd.p, k: line.now } });
     }
     while (toServer.length && toServer[0].at <= now) room.receive('a', toServer.shift().m);
     room.tick();

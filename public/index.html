@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>Pigeons Are Not Real</title>
-<meta name="claude:search" content="Pigeons Are Not Real is a third-person shooter where the player is a pigeon hiding in a flock on a city rooftop at sunset. Find and shoot the other players among the ordinary pigeons; shooting an innocent bird costs points and makes the flock flee from the shooter. A 3D hidden-in-plain-sight browser game with practice matches against computer opponents.">
+<meta name="claude:search" content="Pigeons Are Not Real is a third-person shooter where the player is a robot pigeon hiding in a flock on a city rooftop at sunset. Find the other robots among the ordinary pigeons and hit them with a laser from the beak, which reaches farther the longer it is charged; shooting an innocent bird costs points and makes the flock flee from the shooter. A 3D hidden-in-plain-sight browser game with practice matches against computer opponents.">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -17,7 +17,7 @@
 <main id="menu">
   <div class="intro">
     <h1>Pigeons Are Not Real</h1>
-    <p class="lead">At least, not all of them. Somewhere in this flock is another player. Find them and shoot first. Hit an ordinary pigeon and the whole flock runs from you, which tells everyone exactly where you are.</p>
+    <p class="lead">At least, not all of them. The robots in this flock are players, and so are you. Find the others and fire your laser first. Hit an ordinary pigeon and the whole flock runs from you, which tells everyone exactly where you are.</p>
   </div>
   <div class="panel">
     <label for="name">Your name</label>
@@ -40,11 +40,11 @@
     <p id="error" role="alert"></p>
     <dl class="keys">
       <dt>W A S D</dt><dd>walk</dd><dt>Shift</dt><dd>run</dd>
-      <dt>Mouse</dt><dd>look</dd><dt>Click</dt><dd>shoot</dd>
-      <dt>Q</dt><dd>peck</dd><dt>E</dt><dd>eat, reloads</dd>
+      <dt>Mouse</dt><dd>look</dd><dt>Click</dt><dd>laser</dd>
+      <dt>E</dt><dd>peck, eat</dd><dt>Q</dt><dd>coo-coo</dd>
       <dt>Space</dt><dd>hop</dd><dt>M</dt><dd>sound</dd>
     </dl>
-    <p class="small touch-only">Left thumb walks, right thumb looks. Eating crumbs reloads your seeds.</p>
+    <p class="small"><span class="touch-only">Left thumb walks, right thumb looks. </span>Hold the laser to charge it: the longer, the farther it reaches. Peck at crumbs for more seeds, its fuel.</p>
   </div>
 </main>
 
@@ -72,9 +72,9 @@
     <div id="stick"><div></div></div>
     <button data-do="run" aria-pressed="false">Run</button>
     <button data-do="peck">Peck</button>
-    <button data-do="eat">Eat</button>
+    <button data-do="coo">Coo</button>
     <button data-do="hop">Hop</button>
-    <button data-do="fire">Shoot</button>
+    <button data-do="fire">Laser</button>
   </div>
 </div>
 

@@ -1,11 +1,13 @@
-// The pigeon model, its plumages and its animation. All birds, yours included,
-// go through the same code, so nothing in the picture marks out a player.
+// The pigeon model, its plumages and its animation. A bird whose look is LOOKS or
+// more is a robot, which is how players appear: other parts, stiffer movements.
 import * as THREE from 'three';
 import * as C from '../shared/config.js';
-import { merge, part } from './geo.js';
+import { ball, canvasTexture, merge, mix, part } from './geo.js';
+import {
+  beaconHalo, litPlate, mouthGlow, mouthHalo, PLATES, robotBeacon, robotBody, robotEyes, robotHead, robotJaw, robotLeg,
+} from './robots.js';
 
 const PINK = 0xd9626b;
-const mix = (a, b, t) => new THREE.Color(a).lerp(new THREE.Color(b), Math.min(1, Math.max(0, t)));
 
 // back, wing, bars on the wing, tail tip, head, two neck sheens, chest
 const LOOKS = [
@@ -18,7 +20,6 @@ const LOOKS = [
   { back: 0xcdbda8, wing: 0xd9cbb8, bar: 0x8d7a68, tip: 0xa08d7a, head: 0xb49f8a, neck: [0xa4b095, 0xb795a4], chest: 0xc4ad9b },
 ];
 
-const ball = (w = 18, h = 14) => new THREE.SphereGeometry(1, w, h);
 const ringed = (h) => ball(14, h).rotateX(Math.PI / 2); // poles fore and aft, so stripes follow the rings
 
 function bodyOf(k) {
@@ -83,34 +84,59 @@ const legGeo = () => merge([
   part(new THREE.BoxGeometry(0.018, 0.018, 0.08), { at: [0, -0.232, -0.04], color: PINK }),
 ]);
 
-const gunGeo = () => merge([
-  part(new THREE.CylinderGeometry(0.027, 0.027, 0.26, 10), { at: [0, 0.03, 0.16], rot: [Math.PI / 2, 0, 0], color: 0x2a2d36 }),
-  part(new THREE.CylinderGeometry(0.05, 0.05, 0.1, 10), { at: [0, 0.015, 0.03], rot: [Math.PI / 2, 0, 0], color: 0x3b3f4b }),
-  part(new THREE.BoxGeometry(0.045, 0.14, 0.06), { at: [0, -0.06, -0.05], rot: [0.35, 0, 0], color: 0x7b4a2b }),
-  part(new THREE.BoxGeometry(0.02, 0.03, 0.02), { at: [0, 0.07, 0.27], color: 0xe5b23c }),
-  part(new THREE.BoxGeometry(0.02, 0.05, 0.03), { at: [0, 0.075, -0.04], rot: [-0.5, 0, 0], color: 0x2a2d36 }),
-]);
+const COO_TIME = 1.3;
+const bubbleMat = () => new THREE.MeshBasicMaterial({
+  alphaTest: 0.5, toneMapped: false, fog: false,
+  map: canvasTexture(256, 128, (g) => {
+    for (const [color, inset, half, tip] of [['#241b36', 4, 28, 126], ['#fff1da', 12, 17, 112]]) {
+      g.fillStyle = color;
+      g.beginPath(); g.roundRect(inset, inset, 256 - inset * 2, 100 - inset * 2, 44 - inset); g.fill();
+      g.beginPath(); g.moveTo(128 - half, 84); g.lineTo(128, tip); g.lineTo(128 + half, 84); g.fill();
+    }
+    g.fillStyle = '#241b36';
+    g.font = '700 50px Barlow, "Segoe UI", system-ui, sans-serif';
+    g.textAlign = 'center';
+    g.textBaseline = 'middle';
+    g.fillText('coo-coo', 128, 48, 210);
+  }),
+});
 
 /** Draws every bird with a few instanced meshes. Call begin(), draw() each bird, end(). */
 export class BirdPainter {
   constructor(scene, max = 72) {
     this.max = max;
     const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.72, metalness: 0, side: THREE.DoubleSide });
-    const make = (geo, n = max) => {
-      const m = new THREE.InstancedMesh(geo, mat, n);
-      m.castShadow = m.receiveShadow = true;
+    const metal = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.36, metalness: 0.3, flatShading: true, side: THREE.DoubleSide });
+    const light = new THREE.MeshBasicMaterial({ vertexColors: true, toneMapped: false });
+    const halo = new THREE.MeshBasicMaterial({ vertexColors: true, toneMapped: false, transparent: true, opacity: 0.38, depthWrite: false });
+    const make = (geo, n = max, material = mat) => {
+      const m = new THREE.InstancedMesh(geo, material, n);
+      m.castShadow = m.receiveShadow = material === mat || material === metal;
       m.frustumCulled = false;
       m.count = 0;
       m.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
       scene.add(m);
       return m;
     };
-    this.looks = LOOKS.map((k) => ({
-      body: make(bodyOf(k)), head: make(headOf(k)), wingL: make(openWingOf(k, 1)), wingR: make(openWingOf(k, -1)),
-    }));
-    this.legs = make(legGeo(), max * 2);
-    this.guns = make(gunGeo());
-    this.all = [...this.looks.flatMap((l) => Object.values(l)), this.legs, this.guns];
+    const legs = make(legGeo(), max * 2);
+    const some = C.MAX_PLAYERS * 4; // the living and the fallen
+    const shared = {
+      legs: make(robotLeg(), some * 2, metal), jaw: make(robotJaw(), some, metal), eyes: make(robotEyes(), some, light),
+      beacon: make(robotBeacon(), some, light), beaconHalo: make(beaconHalo(), some, halo),
+      plate: make(litPlate(), some * PLATES.length, light), glow: make(mouthGlow(), some, light), glowHalo: make(mouthHalo(), some, halo),
+    };
+    this.looks = [
+      ...LOOKS.map((k) => ({
+        body: make(bodyOf(k)), head: make(headOf(k)), wingL: make(openWingOf(k, 1)), wingR: make(openWingOf(k, -1)), legs,
+      })),
+      ...LOOKS.map((k) => ({
+        body: make(robotBody(k), some, metal), head: make(robotHead(k), some, metal),
+        wingL: make(openWingOf(k, 1), some, metal), wingR: make(openWingOf(k, -1), some, metal), ...shared,
+      })),
+    ];
+    this.bubbles = null; // made at the first coo, when the font is there
+    this.makeBubbles = () => make(new THREE.PlaneGeometry(1, 0.5).translate(0, 0.25, 0), max, bubbleMat());
+    this.all = [...new Set(this.looks.flatMap((l) => Object.values(l)))];
 
     const node = (parent, x, y, z) => {
       const o = new THREE.Object3D();
@@ -126,12 +152,19 @@ export class BirdPainter {
     this.head = node(this.body, 0, 0.12, 0.21);
     this.wingL = node(this.body, 0.13, 0.13, 0.08);
     this.wingR = node(this.body, -0.13, 0.13, 0.08);
-    this.gun = node(this.body, -0.27, 0.05, 0.12);
+    this.tip = node(this.head, 0, 0.555, -0.025);
+    this.jaw = node(this.head, 0, 0.242, 0.13);
+    this.mouth = node(this.head, 0, 0.245, 0.25);
+    this.plates = PLATES.map(([y, z, s]) => { const o = node(this.body, 0, y, z); o.scale.setScalar(s * 1.12); return o; });
+    this.bubble = node(null, 0, 0, 0);
     this.legL = node(this.root, 0.085, 0.245, 0);
     this.legR = node(this.root, -0.085, 0.245, 0);
   }
 
-  begin() { for (const m of this.all) m.count = 0; }
+  begin(camera) {
+    this.camera = camera;
+    for (const m of this.all) m.count = 0;
+  }
 
   end() {
     for (const m of this.all) if (m.count) m.instanceMatrix.needsUpdate = true;
@@ -140,7 +173,8 @@ export class BirdPainter {
   put(mesh, node) { if (mesh.count < mesh.instanceMatrix.count) mesh.setMatrixAt(mesh.count++, node.matrixWorld); }
 
   draw(b) {
-    const { root, hip, head, wingL, wingR, legL, legR, gun } = this;
+    const { root, hip, head, wingL, wingR, legL, legR, jaw, mouth, tip } = this;
+    const away = Math.hypot(b.x - this.camera.position.x, b.z - this.camera.position.z);
     root.position.set(b.x, b.y + b.lift, b.z);
     root.rotation.set(0, b.yaw, b.roll);
     hip.position.y = 0.32 + b.bobY;
@@ -151,14 +185,36 @@ export class BirdPainter {
     legR.rotation.x = -b.legs + b.legTuck;
     wingL.rotation.set(0, b.wingSweep, b.wing);
     wingR.rotation.set(0, -b.wingSweep, -b.wing);
+    jaw.rotation.x = 0.08 + b.open * 0.7;
+    mouth.scale.setScalar(0.3 + b.power * 0.8);
+    tip.scale.setScalar(Math.min(3.2, Math.max(1, away / 7))); // the blink can be seen across the roof
     root.updateMatrixWorld(true);
     const l = this.looks[b.look] || this.looks[0];
     this.put(l.body, this.body);
     this.put(l.head, head);
-    this.put(this.legs, legL);
-    this.put(this.legs, legR);
+    this.put(l.legs, legL);
+    this.put(l.legs, legR);
+    if (b.robot) this.put(l.jaw, jaw);
+    if (b.robot && !b.dead) {
+      this.put(l.eyes, head);
+      if (b.t % 1.3 < 0.65) { this.put(l.beacon, tip); this.put(l.beaconHalo, tip); }
+      if (b.power > 0) { this.put(l.glow, mouth); this.put(l.glowHalo, mouth); }
+      for (let i = 0; i < Math.ceil(b.power * PLATES.length); i++) this.put(l.plate, this.plates[i]);
+    }
     if (b.wingsOut) { this.put(l.wingL, wingL); this.put(l.wingR, wingR); }
-    if (b.gunT > 0) this.put(this.guns, gun);
+    if (b.cooing) this.say(b, away);
+  }
+
+  say(b, away) {
+    if (!this.bubbles) this.all.push(this.bubbles = this.makeBubbles());
+    const { bubble, camera } = this;
+    const far = Math.min(2.4, Math.max(0.7, away / 9)); // still readable across the roof
+    const pop = Math.min(1, b.coo * 9, (COO_TIME - b.coo) * 9);
+    bubble.position.set(b.x, b.y + 1.15, b.z);
+    bubble.quaternion.copy(camera.quaternion);
+    bubble.scale.setScalar(Math.max(0.01, far * pop));
+    bubble.updateMatrixWorld(true);
+    this.put(this.bubbles, bubble);
   }
 }
 
@@ -168,10 +224,13 @@ export class Bird {
     Object.assign(this, {
       id, look, x: 0, y: 0, z: 0, yaw: 0, state: C.S_IDLE, fresh: true,
       lift: 0, roll: 0, bobY: 0, pitch: 0, waddle: 0, headZ: 0, headPitch: 0, headYaw: 0,
-      legs: 0, legTuck: 0, wing: 0, wingSweep: 0, wingsOut: false, gunT: 0,
+      legs: 0, legTuck: 0, wing: 0, wingSweep: 0, wingsOut: false,
+      charge: 0, beamT: 0, beamPitch: 0, power: 0, open: 0, coo: COO_TIME,
       phase: Math.random() * 6, t: Math.random() * 10, actT: 0, glance: 0, glanceT: Math.random() * 2, speed: 0, dead: 0,
     });
   }
+
+  get robot() { return this.look >= C.LOOKS; }
 
   place(x, y, z, yaw, state, dt) {
     if (this.fresh) { this.fresh = false; this.x = x; this.z = z; }
@@ -182,12 +241,20 @@ export class Bird {
     if (state !== this.state) { this.state = state; this.actT = 0; }
   }
 
-  shoot() { this.gunT = 0.75; }
+  /** Breathe light, up or down at an angle. */
+  shoot(pitch = 0) { this.beamT = 0.6; this.beamPitch = pitch; }
+
+  /** Say coo-coo in a moment. */
+  call(delay) { this.coo = -delay; }
+
+  get cooing() { return this.coo > 0 && this.coo < COO_TIME && !this.dead; }
 
   animate(dt) {
     this.t += dt;
     this.actT += dt;
-    this.gunT = Math.max(0, this.gunT - dt);
+    this.beamT = Math.max(0, this.beamT - dt);
+    this.coo = Math.min(COO_TIME, this.coo + dt);
+    this.power = this.beamT > 0 ? Math.min(1, this.beamT / 0.3) : this.charge;
     const s = this.state;
     const ease = (key, to, rate = 18) => { this[key] += (to - this[key]) * Math.min(1, dt * rate); };
 
@@ -233,7 +300,27 @@ export class Bird {
       this.wingSweep = 0.12;
       pitch = s === C.S_FLY ? 0.12 : -0.12;
     }
-    if (this.gunT > 0.6) pitch -= (this.gunT - 0.6) * 2; // recoil
+    if (this.robot) {
+      // no sway, legs that click from step to step, a head that is either out or in
+      this.waddle = 0;
+      this.legs = Math.round(this.legs * 3) / 3;
+      headZ = (u < 0.65 ? 0.05 : -0.05) * gait;
+    }
+    if (this.cooing && pitch === 0) { // a bow for each syllable
+      headPitch = 0.45 * Math.abs(Math.sin((this.coo / COO_TIME) * Math.PI * 2));
+      pitch = headPitch * 0.3;
+    }
+    const laser = this.beamT > 0 || this.charge > 0;
+    if (this.beamT > 0) {
+      pitch = 0;
+      headPitch = -this.beamPitch;
+      headZ = 0.05;
+    } else if (this.charge > 0) { // rear up and draw breath
+      pitch = -0.3 * this.charge;
+      headPitch = 0.2 * this.charge;
+      headZ = -0.05 * this.charge;
+    }
+    ease('open', this.beamT > 0 ? 1 : this.charge * 0.5, 30);
 
     this.glanceT -= dt;
     if (this.glanceT <= 0) {
@@ -242,7 +329,9 @@ export class Bird {
     }
     ease('pitch', pitch, 24);
     ease('headPitch', headPitch, 24);
-    ease('headYaw', gait > 0.3 || pitch > 0.3 ? 0 : this.glance, 22);
+    // pigeons glance about; robots pan from side to side like a security camera
+    const gaze = this.robot ? Math.min(1, Math.max(-1, Math.sin(this.t * 1.1) * 1.5)) : this.glance;
+    ease('headYaw', laser || gait > 0.3 || pitch > 0.3 ? 0 : gaze, 22);
     ease('legTuck', tuck, 14);
     this.headZ = headZ;
     this.wingsOut = wings;

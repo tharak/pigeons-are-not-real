@@ -72,6 +72,9 @@ button.main:hover { background: #ff7a61; }
 #feed .you { background: #241b36a6; }
 #cross { left: 50%; top: 50%; width: 26px; height: 26px; margin: -13px; border-radius: 50%; border: 2px solid #fffd; box-shadow: 0 0 0 1px #241b3666, inset 0 0 0 1px #241b3666; transition: transform .12s; }
 #cross::after { content: ""; position: absolute; inset: 9px; border-radius: 50%; background: var(--coral); }
+#cross::before { content: ""; position: absolute; inset: -9px; border-radius: 50%; background: conic-gradient(#7fe0ff calc(var(--charge, 0) * 360deg), transparent 0); mask: radial-gradient(closest-side, transparent 80%, #000 82%); -webkit-mask: radial-gradient(closest-side, transparent 80%, #000 82%); }
+#cross.reach { border-color: #7fe0ff; box-shadow: 0 0 10px #7fe0ff, inset 0 0 0 1px #241b3666; }
+#cross.reach::after { background: #7fe0ff; }
 #cross.cool { transform: scale(1.5); opacity: .55; }
 #cross.empty::after { background: none; }
 #pops { left: 0; right: 0; top: 30%; text-align: center; }
@@ -110,14 +113,14 @@ button.main:hover { background: #ff7a61; }
 /* thumbs */
 #thumbs { display: none; }
 .touch #thumbs { display: block; inset: 0; }
-#thumbs > * { position: absolute; pointer-events: auto; touch-action: none; }
+#thumbs > * { position: absolute; pointer-events: auto; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
 #stick { left: 22px; bottom: 26px; width: 132px; height: 132px; border-radius: 50%; background: #241b3666; border: 2px solid #fff1da66; display: grid; place-items: center; }
 #stick div { width: 54px; height: 54px; border-radius: 50%; background: #fff1dacc; }
 #thumbs button { border-radius: 50%; width: 62px; height: 62px; padding: 0; font-size: 14px; background: #241b3699; border: 2px solid #fff1da66; }
 #thumbs button[aria-pressed=true] { background: #1f7d6bdd; }
 #thumbs [data-do=fire] { right: 24px; bottom: 34px; width: 88px; height: 88px; font-size: 16px; background: var(--coral); color: #2a0d08; }
 #thumbs [data-do=hop] { right: 124px; bottom: 26px; }
-#thumbs [data-do=eat] { right: 116px; bottom: 100px; }
+#thumbs [data-do=coo] { right: 116px; bottom: 100px; }
 #thumbs [data-do=peck] { right: 46px; bottom: 136px; }
 #thumbs [data-do=run] { left: 34px; bottom: 176px; }
 .touch #seeds { bottom: auto; top: 68px; left: auto; right: 14px; transform: none; }

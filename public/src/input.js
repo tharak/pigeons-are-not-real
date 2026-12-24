@@ -1,11 +1,11 @@
 // Keyboard and mouse, or thumbs. Produces the same command either way.
-import { ACT_EAT, ACT_PECK } from '../shared/config.js';
+import { ACT_EAT } from '../shared/config.js';
 import { clamp } from '../shared/math.js';
 import { PITCH_MAX, PITCH_MIN } from '../shared/physics.js';
 
 const KEYS = {
   KeyW: 'up', ArrowUp: 'up', KeyS: 'down', ArrowDown: 'down', KeyA: 'left', ArrowLeft: 'left', KeyD: 'right', ArrowRight: 'right',
-  ShiftLeft: 'run', ShiftRight: 'run', Space: 'hop', KeyQ: 'peck', KeyE: 'eat',
+  ShiftLeft: 'run', ShiftRight: 'run', Space: 'hop', KeyE: 'peck', KeyQ: 'coo',
 };
 
 export class Input {
@@ -20,6 +20,7 @@ export class Input {
     this.once = {};
     this.stick = { x: 0, y: 0 };
     this.run = false;
+    this.charging = false; // the fire button is down; letting go shoots
     this.onPause = onPause;
     this.touch = matchMedia('(pointer: coarse)').matches;
 
@@ -33,7 +34,7 @@ export class Input {
       if (!e.repeat) { this.held[k] = true; this.once[k] = true; }
     });
     addEventListener('keyup', (e) => { if (KEYS[e.code]) this.held[KEYS[e.code]] = false; });
-    addEventListener('blur', () => { this.held = {}; });
+    addEventListener('blur', () => { this.held = {}; this.charging = false; });
 
     document.addEventListener('pointerlockchange', () => {
       const was = this.locked;
@@ -48,28 +49,29 @@ export class Input {
       if (!this.active || this.touch) return;
       if (e.button === 2) { this.once.peck = true; return; }
       if (e.button !== 0) return;
-      if (this.locked) this.fire();
-      else if (this.noLock) drag = { moved: 0 };
-      else this.lock();
+      if (!this.locked && !this.noLock) { this.lock(); return; }
+      this.charging = true;
+      if (!this.locked) drag = { moved: 0 };
     });
     addEventListener('mousemove', (e) => {
       if (!this.active) return;
       if (this.locked) this.look(e.movementX, e.movementY, 0.0023);
       else if (drag) {
         drag.moved += Math.abs(e.movementX) + Math.abs(e.movementY);
+        if (drag.moved >= 5) this.charging = false; // looking around, not shooting
         this.look(e.movementX, e.movementY, 0.005);
       }
     });
     addEventListener('mouseup', (e) => {
       if (e.button !== 0) return;
-      if (drag && drag.moved < 5) this.fire(); // a click that was not a drag
+      if (this.charging) this.fire();
       drag = null;
     });
     this.thumbs();
   }
 
-  /** The shot goes where the crosshair was at the click, not where it is a tick later. */
-  fire() { this.once.fire = { yaw: this.yaw, pitch: this.pitch }; }
+  /** The shot goes where the crosshair was at that moment, not where it is a tick later. */
+  fire() { this.charging = false; this.once.fire = { yaw: this.yaw, pitch: this.pitch }; }
 
   look(dx, dy, k) {
     this.yaw -= dx * k;
@@ -88,6 +90,7 @@ export class Input {
 
   stop() {
     this.active = false;
+    this.charging = false;
     this.held = {};
     this.once = {};
     this.stick = { x: 0, y: 0 };
@@ -111,27 +114,37 @@ export class Input {
     pad.addEventListener('pointerup', up);
     pad.addEventListener('pointercancel', up);
 
+    document.getElementById('thumbs').addEventListener('contextmenu', (e) => e.preventDefault()); // a long press
+    let look = null;
     for (const b of document.querySelectorAll('#thumbs [data-do]')) {
       b.addEventListener('pointerdown', (e) => {
         e.preventDefault();
         if (b.dataset.do === 'run') {
           this.run = !this.run;
           b.setAttribute('aria-pressed', this.run);
-        } else if (b.dataset.do === 'fire') this.fire();
-        else this.once[b.dataset.do] = true;
+        } else if (b.dataset.do === 'fire') {
+          this.charging = true;
+          b.setPointerCapture(e.pointerId);
+          look = { id: e.pointerId, x: e.clientX, y: e.clientY }; // the same thumb can aim meanwhile
+        } else this.once[b.dataset.do] = true;
       });
     }
-    let look = null;
     this.canvas.addEventListener('pointerdown', (e) => { if (e.pointerType === 'touch') look = { id: e.pointerId, x: e.clientX, y: e.clientY }; });
-    this.canvas.addEventListener('pointermove', (e) => {
+    const turn = (e) => {
       if (!this.active || look?.id !== e.pointerId) return;
       this.look(e.clientX - look.x, e.clientY - look.y, 0.0062);
       look.x = e.clientX;
       look.y = e.clientY;
-    });
+    };
     const end = (e) => { if (look?.id === e.pointerId) look = null; };
-    this.canvas.addEventListener('pointerup', end);
-    this.canvas.addEventListener('pointercancel', end);
+    const trigger = document.querySelector('#thumbs [data-do=fire]');
+    for (const t of [this.canvas, trigger]) {
+      t.addEventListener('pointermove', turn);
+      t.addEventListener('pointerup', end);
+      t.addEventListener('pointercancel', end);
+    }
+    trigger.addEventListener('pointerup', () => { if (this.charging) this.fire(); });
+    trigger.addEventListener('pointercancel', () => { this.charging = false; });
   }
 
   /** One tick's command. Key presses are used up; held keys are not. */
@@ -143,7 +156,9 @@ export class Input {
       m: Math.hypot(x, y) > 0.1 ? this.yaw - Math.atan2(x, y) : null,
       r: !!h.run || (this.touch && this.run),
       j: !!o.hop,
-      a: o.eat || h.eat ? ACT_EAT : o.peck ? ACT_PECK : 0,
+      a: o.peck || h.peck ? ACT_EAT : 0, // which is a plain peck where there are no crumbs
+      c: !!o.coo,
+      h: this.charging,
       f: !!o.fire, y: o.fire ? o.fire.yaw : this.yaw, p: o.fire ? o.fire.pitch : this.pitch,
     };
     this.once = {};
