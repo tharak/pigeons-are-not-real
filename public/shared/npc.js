@@ -59,8 +59,8 @@ function choose(p, b, g) {
     if (isFree(x, z)) goTo(p, b, x, z, 'eat', r() < 0.12);
   } else if (roll < 0.56) {
     b.mode = 'hop';
-    b.t = 0.7;
-    b.left = 1;
+    b.left = r() < 0.25 ? 2 : 1; // sometimes a double
+    b.t = 0.7 * b.left;
   } else if (roll < 0.63) {
     const s = PERCHES[Math.floor(r() * PERCHES.length)];
     if (dist2d(p.x, p.z, s.x, s.z) < 20) {
@@ -176,7 +176,7 @@ export function thinkNpc(p, g, dt = C.DT) {
       b.gap = 0.1 + r() * 0.6;
       break;
     case 'hop':
-      if (b.left > 0) { cmd.j = true; b.left = 0; }
+      if (b.left > 0 && p.vy < 1) { cmd.j = true; b.left--; } // the second one near the top of the first
       if (r() < 0.3) cmd.m = p.yaw;
       if ((b.t -= dt) <= 0) idle(b, 0.3 + r() * 1.5);
       break;

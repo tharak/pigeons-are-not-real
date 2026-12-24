@@ -3,7 +3,7 @@ import * as C from '../shared/config.js';
 import { Game } from '../shared/game.js';
 import { dist2d } from '../shared/math.js';
 import {
-  cameraFor, foodNear, mouthOf, rangeOf, rayWorld, touchPigeon, towards, underCrosshair, visibleState,
+  cameraFor, foodNear, groundAt, mouthOf, rangeOf, rayWorld, touchPigeon, towards, underCrosshair, visibleState,
 } from '../shared/physics.js';
 import { Sound } from './audio.js';
 import { Bird, BirdPainter } from './birds.js';
@@ -46,7 +46,7 @@ const laser = new Laser(scene, fx);
 const sound = new Sound();
 const hud = new Hud();
 
-// a ring under your own bird, drawn on your screen only
+// a ring on the ground under your own bird, drawn on your screen only
 const ring = new THREE.Mesh(
   new THREE.RingGeometry(0.44, 0.5, 40).rotateX(-Math.PI / 2),
   new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, depthWrite: false }),
@@ -304,7 +304,7 @@ function matchFrame(m, dt, real) {
   m.bornT = Math.max(0, (m.bornT || 0) - dt);
   ring.visible = !!me && !hideMe;
   if (me) {
-    ring.position.set(me.x, me.y + 0.02, me.z);
+    ring.position.set(me.x, groundAt(me.x, me.z, me.y) + 0.02, me.z);
     ring.scale.setScalar(1 + (m.bornT > 0 ? Math.abs(Math.sin(m.bornT * 5)) * 0.7 : 0));
     ring.material.opacity = m.bornT > 0 ? 0.9 : 0.4;
   }

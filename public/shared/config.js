@@ -17,7 +17,10 @@ export const RUN_SPEED = 5;
 export const ACCEL = 18;
 export const TURN_RATE = 9;
 export const GRAVITY = 18;
-export const JUMP_SPEED = 5.4; // about 0.8 high: enough for ducts and crates only
+export const JUMP_SPEED = 5.4; // about 0.7 high: enough for ducts and pallets only
+// The second hop, in the air. Shots aimed at a bird on the ground pass at most 1 m up;
+// this gets even a hasty double tap over that for 0.4 s, and a well-timed one 1.7 high.
+export const AIR_JUMP_SPEED = 6.4;
 export const PECK_TIME = 0.55;
 export const EAT_TIME = 1.5;
 

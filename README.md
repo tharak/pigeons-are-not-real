@@ -50,7 +50,7 @@ has the host's advantages. `MAX_ROOMS` limits the number of matches at once (100
 | Laser | hold left click to charge, let go to fire | hold Laser, let go |
 | Peck, or eat where there are crumbs (gains a seed) | E or right click | Peck |
 | Coo-coo: every pigeon on the roof answers | Q | Coo |
-| Hop | Space | Hop |
+| Hop, and again in the air to clear a shot | Space, twice | Hop, twice |
 
 ## Rules
 
@@ -60,6 +60,7 @@ has the host's advantages. `MAX_ROOMS` limits the number of matches at once (100
 | Shoot an NPC | −50, and NPCs near you flee for 7 s |
 | Laser range | 6 m for a quick tap, up to 36 m after holding for 1.5 s |
 | Laser speed | 20 m/s: aim ahead of birds on the move, and dodge what comes at you |
+| Double hop | 1.7 m high; shots aimed at you on the ground pass below |
 | Seeds (its fuel) | one per shot; start with 3, hold 6, eat crumbs for more |
 | Match | 4 minutes, highest score wins |
 | Respawn | after 3.5 s you take over an NPC already on the roof |

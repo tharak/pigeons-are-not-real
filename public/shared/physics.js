@@ -9,7 +9,7 @@ import { angleDiff, clamp } from './math.js';
 /** The part of a pigeon that a command can change, and that prediction replays. */
 export function newBody(x = 0, z = 0, yaw = 0) {
   return {
-    x, y: 0, z, yaw, vy: 0, speed: 0, grounded: true,
+    x, y: 0, z, yaw, vy: 0, speed: 0, grounded: true, airHop: true, // whether it can still hop in the air
     act: C.ACT_NONE, actT: 0, plantT: 0, cool: 0, seeds: 0, charge: 0,
   };
 }
@@ -123,8 +123,9 @@ export function stepBody(p, cmd, food, dt = C.DT) {
   const dv = C.ACCEL * dt;
   p.speed += clamp(want - p.speed, -dv, dv);
 
-  if (cmd.j && free && p.grounded) {
-    p.vy = C.JUMP_SPEED;
+  if (cmd.j && free && (p.grounded || p.airHop)) {
+    p.vy = p.grounded ? C.JUMP_SPEED : C.AIR_JUMP_SPEED;
+    p.airHop = p.grounded;
     p.grounded = false;
     out.hopped = true;
   }
@@ -141,16 +142,16 @@ export function stepBody(p, cmd, food, dt = C.DT) {
     if (p.y <= g && p.vy <= 0) {
       p.y = g;
       p.vy = 0;
-      p.grounded = true;
+      p.grounded = p.airHop = true;
     }
   }
   return out;
 }
 
-/** What the other players get to see of a pigeon. */
 /** Players' birds look like robots. */
 export const visibleLook = (p) => (p.owner ? p.look + C.LOOKS : p.look);
 
+/** What the other players get to see of a pigeon. */
 export function visibleState(p) {
   if (p.fly) return C.S_FLY;
   if (!p.grounded) return C.S_AIR;

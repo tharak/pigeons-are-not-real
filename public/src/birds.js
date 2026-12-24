@@ -2,6 +2,7 @@
 // more is a robot, which is how players appear: other parts, stiffer movements.
 import * as THREE from 'three';
 import * as C from '../shared/config.js';
+import { groundAt } from '../shared/physics.js';
 import { ball, canvasTexture, merge, mix, part } from './geo.js';
 import {
   beaconHalo, litPlate, mouthGlow, mouthHalo, PLATES, robotBeacon, robotBody, robotEyes, robotHead, robotJaw, robotLeg,
@@ -226,7 +227,7 @@ export class Bird {
       lift: 0, roll: 0, bobY: 0, pitch: 0, waddle: 0, headZ: 0, headPitch: 0, headYaw: 0,
       legs: 0, legTuck: 0, wing: 0, wingSweep: 0, wingsOut: false,
       charge: 0, beamT: 0, beamPitch: 0, power: 0, open: 0, coo: COO_TIME,
-      phase: Math.random() * 6, t: Math.random() * 10, actT: 0, glance: 0, glanceT: Math.random() * 2, speed: 0, dead: 0,
+      phase: Math.random() * 6, t: Math.random() * 10, actT: 0, glance: 0, glanceT: Math.random() * 2, speed: 0, climb: 0, dead: 0,
     });
   }
 
@@ -237,6 +238,7 @@ export class Bird {
     const moved = Math.hypot(x - this.x, z - this.z);
     if (dt > 0) this.speed += (Math.min(moved / dt, 12) - this.speed) * Math.min(1, dt * 14);
     this.phase += Math.min(moved, 1) * (state === C.S_RUN ? 4.4 : 6);
+    if (dt > 0) this.climb += ((y - this.y) / dt - this.climb) * Math.min(1, dt * 25);
     Object.assign(this, { x, y, z, yaw });
     if (state !== this.state) { this.state = state; this.actT = 0; }
   }
@@ -265,7 +267,7 @@ export class Bird {
       ease('lift', 0.62, 9);
       ease('pitch', 0, 9);
       ease('headPitch', -0.5, 6);
-      this.y = Math.max(0, this.y - dt * 7);
+      this.y = Math.max(groundAt(this.x, this.z, this.y), this.y - dt * 7);
       this.legs = Math.sin(this.t * 24) * 0.35 * Math.max(0, 1 - this.dead);
       ease('legTuck', 0);
       this.wingsOut = false;
@@ -296,7 +298,9 @@ export class Bird {
       wings = true;
       tuck = s === C.S_FLY ? 1.2 : 0.5;
       const rate = s === C.S_FLY ? 17 : 30;
-      this.wing = 0.15 + Math.sin(this.t * rate) * 0.75;
+      // a hop is beaten up and glided down, so a second one in the air shows
+      const beat = s === C.S_FLY ? 1 : Math.max(0.2, Math.min(1, this.climb / 2.5));
+      this.wing = 0.15 + Math.sin(this.t * rate) * 0.75 * beat + (1 - beat) * 0.35;
       this.wingSweep = 0.12;
       pitch = s === C.S_FLY ? 0.12 : -0.12;
     }

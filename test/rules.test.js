@@ -165,6 +165,47 @@ test('a shot takes time to arrive, so a runner is hit only by aiming ahead', () 
   assert.ok(Math.abs(ticks - 14.5 / C.BOLT_SPEED * C.TICK_RATE) <= 2, `after ${ticks} ticks`);
 });
 
+test('a double hop clears a shot aimed at a bird on the ground', () => {
+  // the target hops 0.1 s after the shot, and again `gap` ticks later (0: not at all)
+  const survives = (height, dist, gap) => {
+    const { g, a, b } = duel();
+    put(a.pigeon, -4, -12);
+    put(b.pigeon, -4 + dist, -12);
+    a.pigeon.yaw = Math.PI / 2;
+    g.launch(a, [-4 + dist, height, -12], 30);
+    for (let i = 0; g.bolts.length; i++) {
+      g.command('b', { ...still, j: i === 3 || (gap > 0 && i === 3 + gap) });
+      g.step();
+    }
+    return !!b.pigeon;
+  };
+  for (const height of [0.45, 0.7, 0.95]) {
+    for (const [dist, gap] of [[10, 3], [10, 5], [12, 8]]) assert.ok(survives(height, dist, gap), `aimed ${height} high, ${dist} m, ${gap} ticks`);
+  }
+  assert.equal(survives(0.95, 10, 0), false, 'one hop is not enough for a shot at the head');
+  assert.equal(survives(0.45, 4, 3), false, 'nor is there time for anything up close');
+});
+
+test('one hop in the air for each time off the ground', () => {
+  const p = newBody(2, 0);
+  const jump = { ...still, j: true };
+  let hops = 0, top = 0;
+  for (let i = 0; i < 25; i++) { // the button is hammered
+    hops += stepBody(p, i % 4 ? still : jump, []).hopped;
+    top = Math.max(top, p.y);
+  }
+  assert.equal(hops, 2);
+  assert.ok(top > 1.4 && top < 2, `reached ${top.toFixed(2)} m`);
+  while (!p.grounded) stepBody(p, still, []);
+  assert.ok(stepBody(p, jump, []).hopped, 'back on the ground it starts over');
+
+  const edge = Object.assign(newBody(2, 0), { y: 0.6 }); // just walked off something
+  stepBody(edge, still, []);
+  assert.equal(edge.grounded, false);
+  assert.ok(stepBody(edge, jump, []).hopped);
+  assert.ok(!stepBody(edge, jump, []).hopped);
+});
+
 test('a shot still counts when the shooter is gone by the time it lands', () => {
   const { g, a, b } = duel();
   Object.assign(a.pigeon, { charge: 1 });
@@ -241,7 +282,7 @@ test('NPCs walk, run, peck, eat and hop, never shoot, and stay on the roof', () 
       if (p.fly) continue;
       seen.add(visibleState(p));
       if (p.grounded && p.y > 0.3) perched++;
-      assert.ok(Math.abs(p.x) < C.ROOF_X && Math.abs(p.z) < C.ROOF_Z && p.y >= 0 && p.y < 2);
+      assert.ok(Math.abs(p.x) < C.ROOF_X && Math.abs(p.z) < C.ROOF_Z && p.y >= 0 && p.y < 2.5); // a double hop off a planter
     }
   }
   for (const s of [C.S_IDLE, C.S_WALK, C.S_RUN, C.S_PECK, C.S_EAT, C.S_AIR]) assert.ok(seen.has(s), `state ${s}`);
