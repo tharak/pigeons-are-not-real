@@ -13,7 +13,13 @@ const open = async (address, who) => {
   const page = await (await browser.newContext({ viewport: { width: 480, height: 300 } })).newPage();
   page.setDefaultTimeout(45000);
   page.on('pageerror', (e) => console.log(`${who}: ${e.message}`));
-  await page.goto(address);
+  // a new version can take a moment to reach every cache
+  for (let tries = 1; ; tries++) {
+    await page.goto(address);
+    if (await page.locator('#onlineForm').count()) break;
+    if (tries === 6) throw new Error(`${address} shows "${await page.title()}", not the game. Is Settings > Pages > Source set to "GitHub Actions"?`);
+    await page.waitForTimeout(5000);
+  }
   await page.waitForSelector('#onlineForm:not([hidden])');
   return page;
 };
