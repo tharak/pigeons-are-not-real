@@ -29,7 +29,7 @@ button.main:hover { background: #ff7a61; }
   display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: 24px 48px; align-items: end;
   background: linear-gradient(90deg, #241b36b8, #241b3600 62%);
 }
-#menu h1 { font-size: clamp(52px, 10.5vw, 148px); line-height: .88; color: var(--cream); text-shadow: 0 6px 0 #241b3680; }
+#menu h1 { font-size: clamp(46px, 8.4vw, 124px); line-height: .9; max-width: 6.2em; color: var(--cream); text-shadow: 0 6px 0 #241b3680; }
 .lead { max-width: 33em; margin: 22px 0 0; font-size: 19px; }
 .panel { background: var(--cream); color: var(--ink); border-radius: 12px; padding: 20px; display: grid; gap: 10px; }
 .panel label { font-weight: 700; }

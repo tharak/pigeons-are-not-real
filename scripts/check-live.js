@@ -26,15 +26,15 @@ const open = async (address, who) => {
 const playing = (page) => page.waitForFunction(() => {
   const error = document.getElementById('error').textContent;
   if (error) throw new Error(error);
-  return window.stoolPigeon.match?.snap?.phase === 'playing';
+  return window.pigeonGame.match?.snap?.phase === 'playing';
 });
 
 let failed = true;
 try {
   const host = await open(url, 'host');
   await host.click('#host');
-  await host.waitForFunction(() => window.stoolPigeon.match?.snap && !window.stoolPigeon.match.conn.status);
-  const code = await host.evaluate(() => window.stoolPigeon.match.code);
+  await host.waitForFunction(() => window.pigeonGame.match?.snap && !window.pigeonGame.match.conn.status);
+  const code = await host.evaluate(() => window.pigeonGame.match.code);
   console.log('Hosting.');
   const friend = await open(`${url}?room=${code}`, 'friend');
   await friend.click('#join');

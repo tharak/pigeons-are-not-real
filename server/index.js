@@ -40,7 +40,7 @@ export function startServer({ port = 3000, host, maxRooms = 100, heartbeat = 200
       const url = new URL(req.url, 'http://localhost');
       if (url.pathname === '/api/status') {
         res.writeHead(200, { 'content-type': 'application/json', 'cache-control': 'no-store' });
-        res.end(JSON.stringify({ game: 'stool-pigeon', rooms: rooms.size }));
+        res.end(JSON.stringify({ game: 'pigeons-are-not-real', rooms: rooms.size }));
         return;
       }
       let name = decodeURIComponent(url.pathname);
@@ -141,7 +141,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     port: Number(process.env.PORT) || 3000,
     maxRooms: Number(process.env.MAX_ROOMS) || undefined,
   });
-  console.log(`Stool Pigeon is on the roof: http://localhost:${port}`);
+  console.log(`Pigeons Are Not Real: http://localhost:${port}`);
   for (const signal of ['SIGTERM', 'SIGINT']) {
     process.once(signal, async () => {
       await close('The server is restarting. Join again in a minute.');

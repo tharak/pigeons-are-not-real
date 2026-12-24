@@ -1,4 +1,4 @@
-# Stool Pigeon
+# Pigeons Are Not Real
 
 A third-person shooter for the browser where every player is a pigeon, hidden in a flock of
 ordinary ones on a city rooftop. Find the other players and shoot them. Shoot an innocent bird

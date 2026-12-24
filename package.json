@@ -1,8 +1,8 @@
 {
-  "name": "stool-pigeon",
+  "name": "pigeons-are-not-real",
   "version": "0.1.0",
   "private": true,
-  "description": "A third-person shooter where everyone is a pigeon and the flock tells on you.",
+  "description": "A third-person shooter hidden in a flock of pigeons, where the flock tells on you.",
   "type": "module",
   "scripts": {
     "start": "node server/index.js",

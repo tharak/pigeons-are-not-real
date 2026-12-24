@@ -27,7 +27,7 @@ export function practice({ name, bots, onSnap }) {
 
 // --- browser to browser ---------------------------------------------------
 
-const PREFIX = 'stool-pigeon-'; // the meeting point is shared with other people's apps
+const PREFIX = 'pigeons-are-not-real-'; // the meeting point is shared with other people's apps
 const BACKLOG = 256 * 1024;
 
 let library = null;
@@ -189,7 +189,7 @@ export function online({ name, code, onSnap, onEnd }) {
 export async function waysToMeet() {
   try {
     const r = await fetch('api/status');
-    if (r.ok && (await r.json()).game === 'stool-pigeon') return 'server';
+    if (r.ok && (await r.json()).game === 'pigeons-are-not-real') return 'server';
   } catch { /* a plain website */ }
   // pages embedded in another site, such as a preview, may not open direct connections
   return window.RTCPeerConnection && window.top === window ? 'direct' : '';

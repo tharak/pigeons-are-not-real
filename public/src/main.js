@@ -14,8 +14,8 @@ import { Predictor, Timeline } from './world.js';
 
 const $ = (id) => document.getElementById(id);
 const store = {
-  get(k) { try { return localStorage.getItem(`stool-pigeon.${k}`); } catch { return null; } },
-  set(k, v) { try { localStorage.setItem(`stool-pigeon.${k}`, v); } catch { /* private window */ } },
+  get(k) { try { return localStorage.getItem(`pigeons-are-not-real.${k}`); } catch { return null; } },
+  set(k, v) { try { localStorage.setItem(`pigeons-are-not-real.${k}`, v); } catch { /* private window */ } },
 };
 const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
 const FEATHERS = [[0x97a3b4, 0x2b303b, 0xe8ecf0], [0x6f7a8c, 0x282c36, 0xaab4c2], [0xb98a72, 0x7c3f30, 0xe7cdbd], [0xf6f3ec, 0xffffff], [0x3c404c, 0x23262e, 0x6a6f7d], [0xe8e4dc, 0x8b95a5], [0xcdbda8, 0xf0e6d8]];
@@ -361,5 +361,5 @@ waysToMeet().then((w) => {
 });
 
 // a handle for the console and for scripted browser checks
-window.stoolPigeon = { get match() { return match; }, input };
+window.pigeonGame = { get match() { return match; }, input };
 requestAnimationFrame(frame);
