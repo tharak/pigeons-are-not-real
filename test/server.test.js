@@ -69,3 +69,55 @@ test('files are served, and nothing outside the public folder', async () => {
     }
   } finally { await s.close(); }
 });
+
+test('files arrive compressed, and only once', async () => {
+  const s = await startServer({ port: 0 });
+  const get = (headers) => new Promise((ok, no) => {
+    http.get({ port: s.port, host: '127.0.0.1', path: '/vendor/three/three.core.js', headers }, (r) => {
+      let size = 0;
+      r.on('data', (d) => { size += d.length; });
+      r.on('end', () => ok({ status: r.statusCode, size, headers: r.headers }));
+    }).on('error', no);
+  });
+  try {
+    const plain = await get({}), small = await get({ 'accept-encoding': 'gzip, br' });
+    assert.equal(small.headers['content-encoding'], 'gzip');
+    assert.ok(small.size < plain.size / 3);
+    assert.equal(plain.headers['content-encoding'], undefined);
+    for (const tag of [small.headers.etag, `W/${small.headers.etag}`]) {
+      const again = await get({ 'if-none-match': tag });
+      assert.equal(again.status, 304);
+      assert.equal(again.size, 0);
+    }
+  } finally { await s.close(); }
+});
+
+test('a player whose connection died is removed', async () => {
+  const s = await startServer({ port: 0, heartbeat: 60 });
+  try {
+    const a = connect(s.port, 'room=D&name=a'), b = connect(s.port, 'room=D&name=b');
+    await until(() => a.snap?.table.length === 2, 'both players');
+    b.ws.pong = () => {}; // b stops answering, as if its network had gone
+    b.ws._receiver.removeAllListeners('ping');
+    await until(() => a.snap.table.length === 1, 'the dead player to go');
+    assert.equal(a.ws.readyState, WebSocket.OPEN);
+  } finally { await s.close(); }
+});
+
+test('players are told when the server restarts', async () => {
+  const s = await startServer({ port: 0 });
+  const a = connect(s.port, 'room=R&name=a');
+  await until(() => a.snap, 'a snapshot');
+  await s.close('Restarting.');
+  await until(() => a.refused === 'Restarting.', 'the notice');
+});
+
+test('the number of rooms is limited', async () => {
+  const s = await startServer({ port: 0, maxRooms: 1 });
+  try {
+    const a = connect(s.port, 'room=ONE&name=a');
+    await until(() => a.snap, 'the first room');
+    const b = connect(s.port, 'room=TWO&name=b');
+    await until(() => b.refused, 'a refusal');
+  } finally { await s.close(); }
+});

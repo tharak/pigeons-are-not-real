@@ -16,8 +16,17 @@ npm test
 - **Play with friends** joins a room by code (up to 8 players). The page address becomes an invite
   link. A match starts when two players are on the roof.
 
-To play over the internet, run the server on any host that keeps a Node process alive and allows
-WebSockets, behind HTTPS.
+## Host it
+
+[![Deploy to Render](https://render.com/images/deploy-to-render-button.svg)](https://render.com/deploy?repo=https://github.com/tharak/pigeon)
+
+`render.yaml` sets up a free Render service in Virginia, the closest region to Brazil. A free
+service sleeps after 15 minutes without players and takes about a minute to wake. The game sends
+about 18 MB per player and hour, and the first page load is about half a megabyte.
+
+Any other host works if it runs **one** long-lived Node process and allows WebSockets. Rooms live in
+that process's memory, so do not scale it to several instances, and a restart ends the matches in
+progress. `PORT` sets the port and `MAX_ROOMS` the number of rooms (100 if unset).
 
 ## Controls
 
@@ -55,7 +64,8 @@ public/shared/   the game itself, used by both server and browser
   room.js          players, match clock, snapshots
 public/src/      drawing, sound, controls, HUD, prediction
 server/index.js  static files and WebSocket rooms
-test/            rules and server tests
+test/            rules, server and lag tests
+render.yaml      hosting on Render
 ```
 
 The server decides everything: browsers send key presses and get back positions 15 times a second.
