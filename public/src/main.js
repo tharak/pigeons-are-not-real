@@ -319,7 +319,7 @@ function matchFrame(m, dt, real) {
 
   sound.hum(paused ? 0 : m.me.body?.charge ?? 0);
   laser.update(dt, m.line.now, m.lead);
-  laser.aim(me?.charge > 0 && !paused ? m.aim : null, camera, clock);
+  laser.aim(me?.charge > 0 && !paused ? m.aim : null, camera, dt);
 
   m.line.each((id, look, x, y, z, yaw, state, charge) => {
     if (id === m.me.id && me) return;

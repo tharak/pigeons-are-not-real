@@ -73,8 +73,8 @@ has the host's advantages. `MAX_ROOMS` limits the number of matches at once (100
 Players' birds are robots: steel panels, red camera eyes, a blinking antenna, stiff steps and a head
 that pans like a security camera. The laser comes out of the beak, and plates along the back light up
 while it charges, which others can see. Robots keep the paint of the bird they took over, so from
-across the roof they can still pass. While you charge, dots show the path your shot would take; only
-you see them. Computer opponents recognise robots from close by too, and hunt them.
+across the roof they can still pass. While you charge, a faint line shows the path your shot would
+take; only you see it. Computer opponents recognise robots from close by too, and hunt them.
 
 NPCs walk, run, peck, eat and hop at the same speeds as players, but never shoot. All the numbers are
 in `public/shared/config.js`.
