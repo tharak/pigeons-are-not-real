@@ -1,0 +1,47 @@
+# Tests the game and publishes it as a website on GitHub Pages.
+# Needs Settings > Pages > Source set to "GitHub Actions", once.
+name: Website
+on:
+  push:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with: { node-version: 22, cache: npm }
+      - run: npm ci
+      - run: npm test
+      - run: npm run site
+      - uses: actions/upload-pages-artifact@v5
+        with: { path: site }
+
+  publish:
+    needs: test
+    if: github.ref_name == github.event.repository.default_branch
+    runs-on: ubuntu-latest
+    permissions: { pages: write, id-token: write }
+    concurrency: { group: pages, cancel-in-progress: false }
+    environment: { name: github-pages, url: "${{ steps.deploy.outputs.page_url }}" }
+    outputs: { url: "${{ steps.deploy.outputs.page_url }}" }
+    steps:
+      - id: deploy
+        uses: actions/deploy-pages@v5
+
+  # two browsers host and join on the published site
+  check:
+    needs: publish
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with: { node-version: 22 }
+      - run: npm install --no-save --no-package-lock playwright-core@1.56.1
+      - run: node scripts/check-live.js "$SITE"
+        env: { SITE: "${{ needs.publish.outputs.url }}" }

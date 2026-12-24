@@ -61,3 +61,8 @@ export const S_AIR = 5;
 export const S_FLY = 6;
 
 export const LOOKS = 7; // plumage variants
+
+// --- hosting from a browser
+// Where the host's and a friend's browser find each other before they connect
+// directly. {} is PeerJS's free public server; see peerjs.com for running your own.
+export const MEETING_POINT = {};

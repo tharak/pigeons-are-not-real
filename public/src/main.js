@@ -8,7 +8,7 @@ import { Food } from './food.js';
 import { Effects } from './fx.js';
 import { Hud } from './hud.js';
 import { Input } from './input.js';
-import { online, practice, serverHere } from './net.js';
+import { host, join, online, practice, waysToMeet } from './net.js';
 import { buildRooftop } from './rooftop.js';
 import { Predictor, Timeline } from './world.js';
 
@@ -63,7 +63,7 @@ let match = null;
 let paused = false;
 const idle = { game: new Game({ seed: 11, npcs: 30 }), line: new Timeline(2.5), birds: new Map(), owed: 0 };
 
-function begin(connect, code) {
+function begin(connect, code = '') {
   end();
   const m = match = { code, conn: null, line: null, snap: null, me: new Predictor(), birds: new Map(), corpses: [], owed: 0, names: new Map(), last: null, cooT: 3 };
   m.conn = connect({
@@ -76,7 +76,7 @@ function begin(connect, code) {
   hud.show(true);
   $('menu').hidden = true;
   $('pause').hidden = true;
-  document.body.classList.add('playing');
+  for (const b of document.querySelectorAll('.copy')) b.hidden = !code;
   sound.wake();
   input.start();
 }
@@ -88,7 +88,6 @@ function end() {
   input.stop();
   hud.show(false);
   $('pause').hidden = true;
-  document.body.classList.remove('playing');
 }
 
 function menu(message = '') {
@@ -271,7 +270,8 @@ function matchFrame(m, dt, real) {
     snap: m.snap, you: m.conn.you, seeds: m.me.body?.seeds ?? 0, cool: m.me.body?.cool ?? 0,
     nearFood: !!me && !!foodNear(me.x, me.z, m.food),
   });
-  hud.waiting(m.snap.phase === 'waiting', m.code);
+  const alone = m.snap.phase === 'waiting';
+  hud.waiting(!alone ? '' : m.conn.status || 'Waiting for a friend', !alone || m.conn.status ? '' : m.copied ? 'Invite link copied. Paste it to them.' : `They can join with the code ${m.code}`);
 }
 
 function idleFrame(dt) {
@@ -294,34 +294,70 @@ function idleFrame(dt) {
 
 // --- menu -----------------------------------------------------------------
 
-const code = () => $('code').value.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 8);
+const typed = () => $('code').value.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 8);
 $('name').value = store.get('name') || '';
 $('bots').value = store.get('bots') || '2';
 if (coarse) document.body.classList.add('touch');
+
+let way = ''; // how to reach other players, see net.js
+const inviteLink = (code) => { const u = new URL(location.href); u.hash = ''; u.search = `?room=${code}`; return u.href; };
+
+/** Works only straight from a click or a key press. */
+async function copyInvite(m = match) {
+  if (!m?.code) return;
+  try { await navigator.clipboard.writeText(inviteLink(m.code)); m.copied = true; } catch { m.copied = false; }
+}
+
+function hostGame() {
+  store.set('name', $('name').value);
+  // letters that cannot be mistaken for one another
+  const pick = crypto.getRandomValues(new Uint32Array(6));
+  const code = Array.from(pick, (n) => 'ABCDEFGHJKMNPQRSTUVWXYZ'[n % 23]).join('');
+  const name = $('name').value || 'Host';
+  begin((on) => (way === 'server' ? online : host)({ name, code, ...on }), code);
+  copyInvite();
+}
+
+function joinGame() {
+  const code = typed();
+  if (!code) { menu('Type the code your friend gave you, or host a game yourself.'); $('code').focus(); return; }
+  store.set('name', $('name').value);
+  begin((on) => (way === 'server' ? online : join)({ name: $('name').value, code, ...on }), code);
+}
 
 $('practice').addEventListener('click', () => {
   store.set('name', $('name').value);
   store.set('bots', $('bots').value);
   const bots = Math.min(7, Math.max(1, Number($('bots').value) || 2));
-  begin((on) => practice({ name: $('name').value || 'You', bots, ...on }), '');
+  begin((on) => practice({ name: $('name').value || 'You', bots, ...on }));
 });
-$('onlineForm').addEventListener('submit', (e) => {
-  e.preventDefault();
-  store.set('name', $('name').value);
-  if (!code()) $('code').value = Array.from({ length: 4 }, () => 'ABCDEFGHJKMNPQRSTUVWXYZ'[Math.floor(Math.random() * 23)]).join('');
-  const room = code();
-  history.replaceState(null, '', `?room=${room}`);
-  begin((on) => online({ name: $('name').value, code: room, ...on }), room);
-});
+$('host').addEventListener('click', hostGame);
+$('onlineForm').addEventListener('submit', (e) => { e.preventDefault(); joinGame(); });
 $('resume').addEventListener('click', resume);
 $('leave').addEventListener('click', () => { end(); menu(); });
 $('mute').addEventListener('click', () => $('mute').setAttribute('aria-pressed', sound.toggle()));
 $('menuButton').addEventListener('click', pause);
+for (const b of document.querySelectorAll('.copy')) {
+  b.addEventListener('click', async () => {
+    const label = b.textContent;
+    await copyInvite();
+    b.textContent = match?.copied ? 'Copied' : `Code: ${match?.code}`;
+    setTimeout(() => { b.textContent = label; }, 1500);
+  });
+}
+addEventListener('keydown', (e) => { if (e.code === 'KeyC' && match && !e.ctrlKey && !e.metaKey) copyInvite(); });
 
-serverHere().then((yes) => {
-  $('onlineForm').hidden = !yes;
+waysToMeet().then((w) => {
+  way = w;
+  $('onlineForm').hidden = !w;
+  $('hostNote').hidden = w !== 'direct';
   const wanted = new URLSearchParams(location.search).get('room');
-  if (yes && wanted) $('code').value = wanted.slice(0, 8);
+  if (!w || !wanted) return;
+  $('code').value = wanted;
+  $('code').value = typed();
+  document.body.classList.add('invited');
+  $('onlineTitle').textContent = 'A friend invited you';
+  $('join').textContent = 'Join the game';
 });
 
 // a handle for the console and for scripted browser checks

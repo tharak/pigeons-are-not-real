@@ -36,10 +36,19 @@ button.main:hover { background: #ff7a61; }
 .panel input, .panel select { background: #fff; width: 100%; padding: 0 12px; box-shadow: inset 0 0 0 2px #241b3633; -webkit-user-select: text; user-select: text; }
 .panel select { width: 76px; }
 #code { text-transform: uppercase; }
-#code::placeholder { text-transform: none; }
 .row { display: flex; gap: 10px; align-items: center; }
 .grow, .row input { flex: 1; }
-#onlineForm { display: grid; gap: 8px; border-top: 2px solid #241b3622; padding-top: 12px; }
+#onlineForm { display: grid; gap: 10px; border-top: 2px solid #241b3622; padding-top: 14px; }
+#onlineForm h2 { font-size: 20px; }
+#onlineForm .row label { font-weight: 500; }
+#code { text-align: center; font-weight: 700; padding: 0 6px; }
+/* arrived through a friend's link: joining comes first */
+.invited #onlineForm { order: -1; border: 0; padding: 0 0 4px; }
+.invited #host, .invited #hostNote, .invited #onlineForm label { display: none; }
+.invited #join { background: var(--coral); color: #2a0d08; font-size: 20px; min-height: 54px; }
+.invited #code { flex: 0 0 104px; min-height: 54px; }
+.invited #join { flex: 1; }
+.invited #practice { background: var(--ink); color: var(--cream); font-size: 17px; min-height: 44px; }
 .small { margin: 0; font-size: 14px; }
 #error { margin: 0; color: #a81f0c; font-weight: 700; }
 #error:empty { display: none; }
@@ -75,7 +84,8 @@ button.main:hover { background: #ff7a61; }
 #spook b, #wait b, #dead b { display: block; font: 400 20px/1.2 var(--display); }
 #hud i { font-style: normal; font-weight: 700; font-variant-numeric: tabular-nums; }
 #spook { top: 62px; background: var(--coral); color: #2a0d08; }
-#wait { top: 62px; background: var(--cream); color: var(--ink); }
+#wait { top: 62px; background: var(--cream); color: var(--ink); pointer-events: auto; }
+#wait .copy { margin-top: 8px; }
 #dead { top: 62%; background: var(--ink); }
 #dead b { font-size: 26px; }
 #hint { left: 50%; transform: translateX(-50%); bottom: 58px; margin: 0; width: max-content; max-width: 92vw; font-weight: 700; }

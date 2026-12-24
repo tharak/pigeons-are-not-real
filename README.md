@@ -4,29 +4,42 @@ A third-person shooter for the browser where every player is a pigeon, hidden in
 ordinary ones on a city rooftop. Find the other players and shoot them. Shoot an innocent bird
 and you lose points, and the flock runs from you for a few seconds, which shows everyone where you are.
 
-## Run it
+**Play: https://tharak.github.io/pigeon/**
+
+## Play with friends
+
+One player presses **Host a game**. That copies an invite link; send it to your friends, and they
+press **Join the game**. Up to 8 can play, and people can come and go during a match.
+
+The match runs in the host's browser and the others connect straight to it, so there is no server
+to install or pay for. That means:
+
+- The host keeps the tab open. When the host leaves, the match ends.
+- The host needs about 0.25 Mbit/s of upload per friend.
+- Some mobile and office networks block direct connections. If a friend cannot get through, try
+  another network or let someone else host.
+- The players' browsers learn each other's IP addresses, so host for people you know.
+
+[PeerJS](https://peerjs.com)'s free public server introduces the browsers to each other. No game data
+goes through it. To use your own, set `MEETING_POINT` in `public/shared/config.js`.
+
+**Play now** starts a practice match against computer opponents instead.
+
+## Run it yourself
 
 ```
 npm install
 npm start          # http://localhost:3000, or set PORT
 npm test
+npm run site       # the plain website, in site/
 ```
 
-- **Play now** starts a practice match against computer opponents. It runs entirely in the browser.
-- **Play with friends** joins a room by code (up to 8 players). The page address becomes an invite
-  link. A match starts when two players are on the roof.
+`.github/workflows/website.yml` publishes the website to GitHub Pages on each push to the default
+branch. Any host for static files will do.
 
-## Host it
-
-[![Deploy to Render](https://render.com/images/deploy-to-render-button.svg)](https://render.com/deploy?repo=https://github.com/tharak/pigeon)
-
-`render.yaml` sets up a free Render service in Virginia, the closest region to Brazil. A free
-service sleeps after 15 minutes without players and takes about a minute to wake. The game sends
-about 18 MB per player and hour, and the first page load is about half a megabyte.
-
-Any other host works if it runs **one** long-lived Node process and allows WebSockets. Rooms live in
-that process's memory, so do not scale it to several instances, and a restart ends the matches in
-progress. `PORT` sets the port and `MAX_ROOMS` the number of rooms (100 if unset).
+`npm start` is more than a file server: for pages it serves, matches run in that Node process instead
+of a player's browser. Use it to play on a local network, or for a permanent server on which nobody
+has the host's advantages. `MAX_ROOMS` limits the number of matches at once (100 if unset).
 
 ## Controls
 
@@ -63,11 +76,13 @@ public/shared/   the game itself, used by both server and browser
   game.js          rules: shooting, scoring, spooking, respawning
   room.js          players, match clock, snapshots
 public/src/      drawing, sound, controls, HUD, prediction
-server/index.js  static files and WebSocket rooms
+server/index.js  static files and WebSocket matches, for running your own server
 test/            rules, server and lag tests
-render.yaml      hosting on Render
+scripts/         builds the website, and checks a published copy
 ```
 
-The server decides everything: browsers send key presses and get back positions 15 times a second.
-Your own bird is predicted locally, and shots are checked against what you saw when you fired.
-Snapshots never say which birds are players, so a modified client cannot simply highlight them.
+One copy of the game decides everything, in the host's browser or on the server. The others send key
+presses and get back positions 15 times a second. Your own bird is predicted locally, and shots are
+checked against what you saw when you fired, so a normal connection delay does not spoil your aim.
+Snapshots never say which birds are players, so a modified client cannot simply highlight them. A
+host's own browser does know, as it runs the match.

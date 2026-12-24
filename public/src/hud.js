@@ -67,9 +67,11 @@ export class Hud {
     }));
   }
 
-  waiting(on, code) {
-    $('wait').hidden = !on;
-    if (on) text($('waitCode'), code);
+  /** The card at the top while there is nobody to play with yet. */
+  waiting(title, note = '') {
+    $('wait').hidden = !title;
+    text($('waitTitle'), title);
+    text($('waitText'), note);
   }
 
   feed(names, e, you) {

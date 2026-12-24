@@ -28,12 +28,14 @@
     </div>
     <button id="practice" class="main">Play now</button>
     <form id="onlineForm" hidden>
-      <label for="code">Play with friends</label>
+      <h2 id="onlineTitle">Play with friends</h2>
+      <button type="button" id="host">Host a game</button>
       <div class="row">
-        <input id="code" maxlength="8" autocomplete="off" autocapitalize="characters" placeholder="Room code">
-        <button>Join</button>
+        <label for="code">or join with a code</label>
+        <input id="code" maxlength="8" autocomplete="off" autocapitalize="characters" spellcheck="false">
+        <button id="join">Join</button>
       </div>
-      <p class="small">Leave the code empty to open a new room.</p>
+      <p class="small" id="hostNote">The match runs in the host’s browser, so the host keeps this tab open.</p>
     </form>
     <p id="error" role="alert"></p>
     <dl class="keys">
@@ -53,7 +55,7 @@
   <div id="cross" aria-hidden="true"></div>
   <div id="pops" aria-live="polite"></div>
   <div id="spook" hidden><b>The flock is fleeing from you</b><span>Everyone can see it for <i id="spookT">7</i> s</span></div>
-  <div id="wait" hidden><b>Waiting for another player</b><span>Room code <i id="waitCode"></i></span></div>
+  <div id="wait" hidden><b id="waitTitle"></b><span id="waitText"></span><button class="copy" hidden>Copy the invite link (C)</button></div>
   <div id="dead" hidden><b id="deadBy"></b><span id="deadT"></span></div>
   <p id="hint"></p>
   <div id="seeds" aria-label="Seeds left"></div>
@@ -80,6 +82,7 @@
   <h2>Paused</h2>
   <p id="pauseNote"></p>
   <button id="resume" class="main">Back to the roof</button>
+  <button class="copy" hidden>Copy the invite link</button>
   <button id="leave">Leave the match</button>
 </div>
 
