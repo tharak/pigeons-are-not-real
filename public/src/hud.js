@@ -1,5 +1,6 @@
 // Everything drawn over the picture. Names come from other people, so they only
 // ever go in as text.
+import { PLACE_NAMES } from '../shared/missions.js';
 import { MAX_SEEDS, NPC_KILL_POINTS, PLAYER_KILL_POINTS } from '../shared/config.js';
 
 const $ = (id) => document.getElementById(id);
@@ -21,7 +22,7 @@ export class Hud {
 
   show(on) { $('hud').hidden = !on; }
 
-  frame({ snap, you, seeds, nearFood, cool, charge, reach, short }) {
+  frame({ snap, you, seeds, nearFood, cool, charge, reach, short, way }) {
     const { me, phase, time } = snap;
     const left = Math.ceil(time);
     text($('clock'), phase === 'waiting' ? '\u2014' : `${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}`);
@@ -39,6 +40,17 @@ export class Hud {
     if (spook) text($('spookT'), String(Math.ceil(me.spook)));
 
     text($('hint'), !me.id ? '' : short ? 'Out of range. Hold longer to reach farther.' : seeds === 0 && !nearFood ? 'Out of seeds. Find crumbs and peck at them.' : nearFood && seeds < MAX_SEEDS ? 'Crumbs in reach: peck to gain a seed.' : '');
+
+    const m = me.mission;
+    $('mission').hidden = !me.id || phase === 'over';
+    if (m) {
+      const what = { bug: `Bug the ${PLACE_NAMES[m.at]}: peck beside it`, watch: `Keep watch: sit still on the ${PLACE_NAMES[m.at]}`, tail: 'Follow the marked pigeon' }[m.k];
+      text($('missionWhat'), what);
+      text($('missionHow'), way ? (way.there ? (m.k === 'bug' ? `${m.have} of ${m.need} pecks` : `${Math.max(0, Math.ceil(m.need - m.have))} s more`) : `${Math.round(way.far)} m`) : '');
+    } else { text($('missionWhat'), 'Act like a pigeon'); text($('missionHow'), 'Your next mission is on its way'); }
+    $('missionWay').hidden = !m || !way || way.there;
+    if (way) $('missionWay').style.transform = `rotate(${way.turn.toFixed(2)}rad)`;
+    $('missionBar').style.transform = `scaleX(${m ? Math.min(1, m.have / m.need).toFixed(3) : 0})`;
 
     $('dead').hidden = !!me.id || phase === 'over';
     if (!me.id) {
@@ -62,9 +74,9 @@ export class Hud {
     const top = table[0][2], winners = table.filter((r) => r[2] === top);
     const mine = winners.some((r) => r[0] === you);
     text($('overTitle'), winners.length > 1 ? 'A tie on the tiles' : mine ? 'You rule the roost' : `${winners[0][1]} rules the roost`);
-    $('overRows').replaceChildren(...table.map(([id, name, score, kills, innocents]) => {
+    $('overRows').replaceChildren(...table.map(([id, name, score, kills, innocents, missions]) => {
       const tr = el('tr', id === you ? 'you' : '');
-      tr.append(el('td', '', name), el('td', '', String(kills)), el('td', '', String(innocents)), el('td', '', plain(score)));
+      tr.append(el('td', '', name), el('td', '', String(missions)), el('td', '', String(kills)), el('td', '', String(innocents)), el('td', '', plain(score)));
       return tr;
     }));
   }
@@ -90,6 +102,13 @@ export class Hud {
     const f = el('div', victim ? 'pop good' : 'pop bad');
     const p = points || (victim ? PLAYER_KILL_POINTS : NPC_KILL_POINTS);
     f.append(el('b', '', points ? signed(p) : victim ? 'Got one' : 'Oops'), el('span', '', victim ? 'That was no pigeon' : 'That was just a pigeon'));
+    $('pops').replaceChildren(f);
+    setTimeout(() => f.remove(), 1800);
+  }
+
+  done(points) {
+    const f = el('div', 'pop good');
+    f.append(el('b', '', points ? signed(points) : 'Done'), el('span', '', 'Mission complete. Your disguise slipped!'));
     $('pops').replaceChildren(f);
     setTimeout(() => f.remove(), 1800);
   }

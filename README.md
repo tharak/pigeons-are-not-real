@@ -1,7 +1,8 @@
 # Pigeons Are Not Real
 
-A third-person shooter for the browser where every player is a robot pigeon, hidden in a
-flock of ordinary ones on a city rooftop. Find the other robots and shoot them. Shoot an innocent bird
+A third-person shooter for the browser where every player is a robot pigeon, disguised among the
+ordinary ones on a city rooftop. Carry out secret missions while you act like a pigeon, spot the others at
+theirs, and shoot them. Shoot an innocent bird
 and you lose points, and the flock runs from you for a few seconds, which shows everyone where you are.
 
 **Play: https://tharak.github.io/pigeons-are-not-real/**
@@ -62,6 +63,7 @@ has the host's advantages. `MAX_ROOMS` limits the number of matches at once (100
 | | |
 |---|---|
 | Shoot a player | +100 |
+| Finish a secret mission | +100, and for 1.4 s everyone sees that you are a robot |
 | Shoot an NPC | −50, and NPCs near you flee for 7 s |
 | Laser range | 6 m for a quick tap, up to 36 m after holding for 1.5 s |
 | Laser speed | 20 m/s: aim ahead of birds on the move, and dodge what comes at you |
@@ -70,11 +72,22 @@ has the host's advantages. `MAX_ROOMS` limits the number of matches at once (100
 | Match | 4 minutes, highest score wins |
 | Respawn | after 3.5 s you take over an NPC already on the roof |
 
-Players' birds are robots: steel panels, red camera eyes, a blinking antenna, stiff steps and a head
-that pans like a security camera. The laser comes out of the beak, and plates along the back light up
-while it charges, which others can see. Robots keep the paint of the bird they took over, so from
-across the roof they can still pass. While you charge, a faint line shows the path your shot would
-take; only you see it. Computer opponents recognise robots from close by too, and hunt them.
+Players' birds are robots, but they look like any other pigeon. The disguise drops while the laser
+charges, for a moment after a shot, and for a moment when a mission is done. Then everyone sees steel panels,
+red camera eyes and an antenna, and hears a beep. The rest of the time only behaviour gives a player away.
+While you charge, a faint line shows the path your shot would take; only you see it.
+
+Each player has one secret mission at a time, which nobody else is told about:
+
+| | |
+|---|---|
+| Bug something | peck 3 times beside a certain vent, chimney or air conditioner |
+| Keep watch | sit still for 5 s on a certain skylight, duct, pallet or planter |
+| Follow a bird | stay close to a certain pigeon for 8 s |
+
+Ordinary pigeons peck, perch and tag along too, so any of it can be done without standing out. The next
+mission comes 8 s after the last. Computer opponents carry them out as well, and hunt by what they see:
+dropped disguises, shots, a fleeing flock, and birds that run or never stop walking.
 
 NPCs walk, run, peck, eat and hop at the same speeds as players, but never shoot. All the numbers are
 in `public/shared/config.js`.
@@ -87,6 +100,7 @@ public/shared/   the game itself, used by both server and browser
   map.js           the solid shapes of the roof
   physics.js       movement, ray casts, the aiming camera
   nav.js, npc.js   pathfinding and the flock's behaviour
+  missions.js      what the secret missions ask, and when they are done
   hunter.js        the computer opponent
   game.js          rules: shooting, scoring, spooking, respawning
   room.js          players, match clock, snapshots
@@ -100,4 +114,5 @@ One copy of the game decides everything, in the host's browser or on the server.
 presses and get back positions 15 times a second. Your own bird is predicted locally, and a shot starts
 out among the birds as you saw them when you fired, so a normal connection delay does not spoil your
 aim. After that moment of catching up it flies in the present, where others can dodge it.
-Snapshots mark a player's bird as a robot, as the picture has to show it, but not whose it is.
+Snapshots mark a bird as a robot only while its disguise is down, and never say whose it is. Your mission
+is sent to you alone.

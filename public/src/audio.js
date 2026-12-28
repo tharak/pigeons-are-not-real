@@ -118,6 +118,7 @@ export class Sound {
   hop(pos) { for (let i = 0; i < 3; i++) this.hiss('bandpass', 700, 0.05, 0.22, pos, i * 0.07); }
   scatter(pos) { for (let i = 0; i < 16; i++) this.hiss('bandpass', 500 + Math.random() * 500, 0.06, 0.35, pos, i * 0.055 + Math.random() * 0.04); }
   squawk(pos) { this.tone('sawtooth', 900, 240, 0.22, 0.2, pos); this.hiss('bandpass', 900, 0.2, 0.3, pos); }
+  beep(pos) { this.tone('square', 1700, 1700, 0.07, 0.16, pos); this.tone('square', 2300, 2300, 0.1, 0.16, pos, 0.1); }
   seed() { this.tone('triangle', 660, 990, 0.09, 0.18); }
   empty() { this.hiss('highpass', 3500, 0.02, 0.25); }
   win() { this.tone('triangle', 660, 660, 0.12, 0.3); this.tone('triangle', 880, 880, 0.12, 0.3, null, 0.1); this.tone('triangle', 1320, 1320, 0.3, 0.3, null, 0.2); }

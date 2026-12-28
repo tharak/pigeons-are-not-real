@@ -147,3 +147,14 @@ button.main:hover { background: #ff7a61; }
   #menu h1 { font-size: 54px; }
 }
 @media (prefers-reduced-motion: reduce) { .pop { animation-name: none; } #cross { transition: none; } }
+
+/* the secret mission */
+#mission { left: 16px; bottom: 20px; width: min(300px, 40vw); display: flex; gap: 12px; align-items: center; background: #241b36d9; border-radius: 8px; padding: 12px 14px 16px; overflow: hidden; }
+#mission[hidden] { display: none; }
+#mission b { display: block; line-height: 1.25; }
+#mission div span { color: #ffe08a; font-variant-numeric: tabular-nums; }
+#missionWay { flex: none; font: 700 26px/1 Barlow, sans-serif; color: #ffe08a; }
+#missionWay[hidden] { display: none; }
+#missionBar { position: absolute; left: 0; bottom: 0; width: 100%; height: 5px; background: #ffe08a; transform-origin: left; transform: scaleX(0); }
+.touch #mission { top: 104px; bottom: auto; left: 50%; transform: translateX(-50%); width: min(300px, 62vw); padding: 8px 12px 11px; font-size: 14px; }
+.touch #spook, .touch #wait { top: 176px; }

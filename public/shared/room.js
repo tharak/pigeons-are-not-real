@@ -115,16 +115,16 @@ export class Room {
 
   broadcast() {
     const g = this.game;
-    // A robot's look says that it is a player, but nothing says which one.
+    // A disguise that has dropped says that this is a player, but nothing says which one.
     const birds = [...g.pigeonList].sort((a, b) => a.id - b.id)
       .map((p) => [p.id, visibleLook(p), round(p.x), round(p.y), round(p.z), round(p.yaw % (Math.PI * 2)), visibleState(p),
         ...(p.charge ? [Math.ceil(p.charge * 20) / 20] : [])]); // everyone can see a laser charging
     const food = g.food.map((f) => [f.id, round(f.x), round(f.z), f.n]);
     const table = [...g.players.values()]
-      .map((p) => [p.id, p.name, p.score, p.kills, p.innocents])
+      .map((p) => [p.id, p.name, p.score, p.kills, p.innocents, p.missions])
       .sort((a, b) => b[2] - a[2]);
     for (const [id, c] of this.clients) {
-      const pl = g.players.get(id), p = pl.pigeon;
+      const pl = g.players.get(id), p = pl.pigeon, m = p && pl.mission; // nobody else hears of it
       c.send({
         t: 'snap', k: g.tick, birds, food, table,
         phase: this.phase, time: round(this.time),
@@ -132,6 +132,7 @@ export class Room {
         me: {
           ack: c.ack, id: p ? p.id : 0, body: p ? BODY_KEYS.map((k) => p[k]) : null,
           spook: round(pl.spookT), respawn: round(Math.max(0, pl.respawnT)), killedBy: pl.killedBy,
+          ...(m && { mission: { k: m.kind, at: m.place?.kind, x: round(m.x), z: round(m.z), h: m.place?.y1 ?? 0, bird: m.bird, have: round(m.have), need: m.need } }),
         },
       });
       c.events = [];

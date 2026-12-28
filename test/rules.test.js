@@ -4,7 +4,7 @@ import * as C from '../public/shared/config.js';
 import { Game } from '../public/shared/game.js';
 import { SOLIDS } from '../public/shared/map.js';
 import { dist2d, yawTo } from '../public/shared/math.js';
-import { cameraFor, stepBody, newBody, visibleState } from '../public/shared/physics.js';
+import { cameraFor, isBare, stepBody, newBody, visibleState } from '../public/shared/physics.js';
 import { Room } from '../public/shared/room.js';
 
 const still = { m: null, r: false, j: false, a: 0 };
@@ -217,30 +217,68 @@ test('a shot still counts when the shooter is gone by the time it lands', () => 
   assert.equal(b.pigeon, null);
 });
 
-test('computer opponents tell a robot from a pigeon by sight, up close', () => {
+test('computer opponents know a robot only when its disguise drops', () => {
   const g = new Game({ seed: 3, npcs: 0 });
   const bot = g.addPlayer('bot', 'Bot', { bot: true }), me = g.addPlayer('me', 'Me');
   g.npcTarget = 0;
-  const doubt = (dist, seconds) => {
+  const doubt = (bare) => {
     bot.hunter.suspicion.clear();
-    const npc = g.addNpc(0, 0);
-    for (let i = 0; i < seconds * C.TICK_RATE; i++) {
+    for (let i = 0; i < 2 * C.TICK_RATE; i++) {
       put(bot.pigeon, -4, -8);
-      put(me.pigeon, -4 + dist, -8);
-      put(npc, -4 + dist, -6);
-      Object.assign(npc, { stillT: 0, movingT: 0 });
-      Object.assign(me.pigeon, { stillT: 0, movingT: 0 });
+      put(me.pigeon, -1, -8);
+      Object.assign(me.pigeon, { stillT: 0, movingT: 0, bare });
       bot.pigeon.seeds = 0; // look, do not shoot
+      me.mission = null; me.missionT = 9;
       g.step();
     }
-    g.pigeons.delete(npc.id);
-    g._list = null;
-    return [me.pigeon.id, npc.id].map((id) => bot.hunter.suspicion.get(id) || 0);
+    return bot.hunter.suspicion.get(me.pigeon.id) || 0;
   };
-  const [near, bird] = doubt(3, 4);
-  assert.ok(near > 0.75, `sure about the robot (${near.toFixed(2)})`);
-  assert.equal(bird, 0, 'and not about the pigeon beside it');
-  assert.equal(doubt(15, 4)[0], 0, 'from afar it passes');
+  assert.equal(doubt(0), 0, 'up close, it passes for a pigeon');
+  assert.ok(doubt(1) > 0.75, 'bare, it does not');
+});
+
+/** Someone with this mission and nothing else to think about. */
+const sent = (mission) => { const { g, a } = duel({ npcs: 3 }); g.scoring = true; a.mission = { have: 0, ...mission }; return { g, a, p: a.pigeon }; };
+
+test('pecking beside a vent bugs it, and pecking elsewhere does not', () => {
+  const vent = SOLIDS.find((s) => s.kind === 'vent'), { g, a, p } = sent({ kind: 'bug', place: vent, x: vent.x, z: vent.z, need: C.BUG_PECKS });
+  const peck = () => { g.command('a', { ...still, a: C.ACT_PECK }); for (let i = 0; i < 25; i++) { g.command('a', still); g.step(); } };
+  peck();
+  assert.equal(a.mission.have, 0);
+  put(p, vent.x + vent.r + 0.6, vent.z);
+  for (let i = 0; i < C.BUG_PECKS; i++) { assert.equal(p.bare, 0); peck(); }
+  assert.equal(a.missions, 1);
+  assert.equal(a.score, C.MISSION_POINTS);
+});
+
+test('a finished mission drops the disguise for a moment, where all can see it', () => {
+  const s = SOLIDS.find((q) => q.kind === 'skylight'), { g, a, p } = sent({ kind: 'watch', place: s, x: s.x, z: s.z, need: C.WATCH_TIME });
+  Object.assign(put(p, s.x, s.z), { y: s.y1 });
+  g.events = [];
+  for (let i = 0; i < (C.WATCH_TIME + 0.2) * C.TICK_RATE; i++) { g.command('a', still); g.step(); }
+  assert.equal(a.missions, 1);
+  assert.ok(isBare(p));
+  assert.ok(g.events.some((e) => e.e === 'bare' && !e.to) && g.events.some((e) => e.e === 'mission' && e.to === 'a'));
+  for (let i = 0; i < C.BARE_TIME * C.TICK_RATE + 1; i++) g.step();
+  assert.ok(!isBare(p));
+});
+
+test('following a bird takes time near it, and ends when that bird is gone', () => {
+  const { g, a, p } = sent({}), o = g.pigeonList.find((q) => !q.owner);
+  a.mission = { kind: 'tail', bird: o.id, x: 0, z: 0, have: 0, need: C.TAIL_TIME };
+  for (let i = 0; i < 30; i++) { put(p, o.x + 1, o.z); g.step(); }
+  assert.ok(a.mission.have > 0.7);
+  g.pigeons.delete(o.id); g._list = null;
+  g.step();
+  assert.equal(a.mission, null);
+  assert.equal(a.missions, 0);
+});
+
+test('computer opponents carry out missions too', () => {
+  const g = new Game({ seed: 5 });
+  for (let i = 0; i < 4; i++) g.addPlayer(`b${i}`, 'B', { bot: true });
+  for (let i = 0; i < 150 * C.TICK_RATE; i++) { g.step(); g.events = []; }
+  assert.ok([...g.players.values()].reduce((n, q) => n + q.missions, 0) >= 3);
 });
 
 test('a charge is lost when let go, and needs a seed and a cool laser', () => {
@@ -300,7 +338,7 @@ test('killed NPCs are replaced by birds flying in', () => {
   assert.equal(g.pigeonList.filter((p) => !p.owner && !p.fly).length, 20);
 });
 
-test('players look like robots, and nothing says which one is whose', () => {
+test('players look like any pigeon until they charge, and nothing says who is who', () => {
   const room = new Room({ seed: 1 });
   const got = {};
   for (const id of ['a', 'b']) room.join(id, id, (m) => { got[id] = m; });
@@ -310,12 +348,14 @@ test('players look like robots, and nothing says which one is whose', () => {
   assert.deepEqual(got.a.birds, got.b.birds);
   assert.ok(got.a.birds.every((q) => q.length === 7));
   const robots = () => got.a.birds.filter((q) => q[1] >= C.LOOKS).map((q) => q[0]);
-  assert.deepEqual(robots(), [mine, theirs].sort((x, y) => x - y));
+  assert.deepEqual(robots(), []);
+  for (let i = 0; i < 120; i++) room.tick();
+  assert.ok(got.a.me.mission && got.b.me.mission);
   const { birds, ...rest } = got.a;
   assert.ok(!JSON.stringify(rest).includes(String(theirs)), 'the other bird is not singled out');
-  room.leave('b');
-  for (let i = 0; i < 2; i++) room.tick();
-  assert.deepEqual(robots(), [got.a.me.id], 'an abandoned bird is a pigeon again');
+  room.game.players.get('b').pigeon.charge = 0.5;
+  room.broadcast();
+  assert.deepEqual(robots(), [theirs]);
 });
 
 test('a player cannot outrun time by flooding commands', () => {

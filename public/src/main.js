@@ -7,6 +7,7 @@ import {
 } from '../shared/physics.js';
 import { Sound } from './audio.js';
 import { Bird, BirdPainter } from './birds.js';
+import { inSight } from './mark.js';
 import { Food } from './food.js';
 import { Effects } from './fx.js';
 import { Hud } from './hud.js';
@@ -57,6 +58,10 @@ const ring = new THREE.Mesh(
   new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, depthWrite: false }),
 );
 scene.add(ring);
+// and one where your secret mission is
+const goal = new THREE.Mesh(new THREE.RingGeometry(0.72, 0.9, 6).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0xffe08a, transparent: true, opacity: 0.85, depthWrite: false }));
+goal.visible = false;
+scene.add(goal);
 
 function resize() {
   const w = innerWidth, h = innerHeight;
@@ -194,6 +199,7 @@ function happen(m, e) {
     if (b) {
       laser.land(e.n, [b.x, b.y + 0.45, b.z]);
       m.birds.delete(e.id);
+      if (e.victim) b.look = (b.look % C.LOOKS) + C.LOOKS; // so it was one of them
       b.dead = 0.001;
       m.corpses.push(b);
       fx.feathers(b.x, b.y, b.z, b.robot ? SCRAP : FEATHERS[b.look] || FEATHERS[0]);
@@ -207,6 +213,8 @@ function happen(m, e) {
       if (e.victim) sound.win(); else sound.oops();
     }
   } else if (e.e === 'seed') sound.seed();
+  else if (e.e === 'mission') { hud.done(e.points); sound.win(); }
+  else if (e.e === 'bare') { const b = m.birds.get(e.id); if (b) { sound.beep(b); fx.flash(b.x, b.y + 0.6, b.z); } }
   else if (e.e === 'coo') {
     m.cooT = 3;
     const near = [...m.birds.values()].sort((a, b) => dist2d(a.x, a.z, sound.ear.x, sound.ear.z) - dist2d(b.x, b.z, sound.ear.x, sound.ear.z));
@@ -349,12 +357,15 @@ function matchFrame(m, dt, real) {
     const all = [...m.birds.values()];
     sound.coo(all[Math.floor(Math.random() * all.length)]);
   }
+  const task = me && m.snap.phase !== 'over' ? m.snap.me.mission : null, way = task ? inSight(task, me, m.birds, input.yaw) : null;
+  goal.visible = !!way;
+  if (way) { goal.position.set(way.x, way.y + 0.05, way.z); goal.rotation.y = clock; goal.scale.setScalar(task.k === 'tail' ? 0.8 : 1 + Math.sin(clock * 4) * 0.12); }
   m.shortT = Math.max(0, (m.shortT || 0) - dt);
   const charge = m.me.body?.charge ?? 0;
   hud.frame({
     snap: m.snap, you: m.conn.you, seeds: m.me.body?.seeds ?? 0, cool: m.me.body?.cool ?? 0,
     nearFood: !!me && !!foodNear(me.x, me.z, m.food),
-    charge, reach: !!m.aim?.hits, short: m.shortT > 0,
+    charge, reach: !!m.aim?.hits, short: m.shortT > 0, way,
   });
 }
 
@@ -371,14 +382,14 @@ function idleFrame(dt) {
     g.step();
     g.events = [];
     if (g.tick % 2) continue;
-    // a few robots among them, to show what to look for
-    idle.line.push({ k: g.tick, birds: g.pigeonList.map((p, i) => [p.id, [3, 11, 28].includes(i) ? p.look + C.LOOKS : p.look, p.x, p.y, p.z, p.yaw, visibleState(p)]) });
+    // the disguise of a few drops now and then, to show what to look for
+    idle.line.push({ k: g.tick, birds: g.pigeonList.map((p, i) => [p.id, [3, 11, 28].includes(i) && (g.tick / C.TICK_RATE + i) % 6 < C.BARE_TIME ? p.look + C.LOOKS : p.look, p.x, p.y, p.z, p.yaw, visibleState(p)]) });
   }
   idle.line.advance(dt);
   crumbs.set(g.food);
   idle.line.each((id, look, x, y, z, yaw, state) => painter.draw(show(idle.birds, id, look, x, y, z, yaw, state, 0, dt)));
   sweep(idle.birds);
-  ring.visible = false;
+  ring.visible = goal.visible = false;
   const a = 0.55 + (calm ? 0 : Math.sin(clock * 0.05) * 0.3);
   camera.position.set(Math.sin(a) * 15 + 2, 3.1, Math.cos(a) * 12 + 2);
   camera.lookAt(1, 1.9, -6);

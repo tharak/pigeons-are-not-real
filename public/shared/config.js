@@ -46,8 +46,18 @@ export const MAX_REWIND_TICKS = 12; // the most connection delay that a shooter 
 // --- points and penalties
 export const PLAYER_KILL_POINTS = 100;
 export const NPC_KILL_POINTS = -50;
+export const MISSION_POINTS = 100; // for a secret mission, as much as for a player
 export const SPOOK_TIME = 7; // seconds the flock flees from someone who shot an NPC
 export const SPOOK_RADIUS = 13;
+
+// --- secret missions, see missions.js
+export const MISSION_PAUSE = 8; // seconds from one to the next
+export const BUG_PECKS = 3; // pecks beside something, within
+export const BUG_REACH = 1.3;
+export const WATCH_TIME = 5; // seconds of sitting still on something
+export const TAIL_TIME = 8; // seconds near one bird, within
+export const TAIL_REACH = 2.6;
+export const BARE_TIME = 1.4; // seconds that everyone sees the robot after a mission is done, or a shot
 
 // --- the flock and its food
 export const NPC_COUNT = 36;
@@ -75,7 +85,7 @@ export const S_EAT = 4;
 export const S_AIR = 5;
 export const S_FLY = 6;
 
-export const LOOKS = 7; // plumage variants; a player's bird is look + LOOKS, the robot in that plumage
+export const LOOKS = 7; // plumage variants; look + LOOKS is the robot in that plumage, which shows only now and then
 
 // --- hosting from a browser
 // Where the host's and a friend's browser find each other before they connect

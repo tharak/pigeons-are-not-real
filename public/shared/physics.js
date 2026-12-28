@@ -148,8 +148,9 @@ export function stepBody(p, cmd, food, dt = C.DT) {
   return out;
 }
 
-/** Players' birds look like robots. */
-export const visibleLook = (p) => (p.owner ? p.look + C.LOOKS : p.look);
+/** A player's bird passes for any other, until its laser charges or its disguise has just dropped. */
+export const isBare = (p) => !!p.owner && (p.charge > 0 || p.bare > 0);
+export const visibleLook = (p) => (isBare(p) ? p.look + C.LOOKS : p.look);
 
 /** What the other players get to see of a pigeon. */
 export function visibleState(p) {

@@ -5,6 +5,7 @@ import * as C from './config.js';
 import { hearShot, makeHunter, thinkHunter } from './hunter.js';
 import { angleDiff, clamp, dist2d, lerp, makeRng, yawTo } from './math.js';
 import { randomFreePoint } from './nav.js';
+import { carryOut, newMission } from './missions.js';
 import { makeBrain, thinkNpc } from './npc.js';
 import { cameraFor, foodNear, mouthOf, newBody, rayWorld, stepBody, touchPigeon, towards, underCrosshair } from './physics.js';
 
@@ -42,7 +43,7 @@ export class Game {
     let id;
     do id = 1 + Math.floor(this.rng() * 65000); while (this.pigeons.has(id));
     const p = Object.assign(newBody(x, z, (this.rng() * 2 - 1) * Math.PI), {
-      id, look: this.pickLook(), owner: null, brain: makeBrain(this.rng), fly: null, movingT: 0, stillT: 0,
+      id, look: this.pickLook(), owner: null, brain: makeBrain(this.rng), fly: null, movingT: 0, stillT: 0, bare: 0,
     });
     this.pigeons.set(id, p);
     this._list = null;
@@ -68,7 +69,7 @@ export class Game {
 
   addPlayer(id, name, { bot = false } = {}) {
     const pl = {
-      id, name, bot, pigeon: null, score: 0, kills: 0, deaths: 0, innocents: 0,
+      id, name, bot, pigeon: null, score: 0, kills: 0, deaths: 0, innocents: 0, missions: 0, mission: null, missionT: 3, lastKind: '',
       spookT: 0, respawnT: 0, killedBy: '', hunter: bot ? makeHunter(this.rng) : null,
     };
     this.players.set(id, pl);
@@ -90,6 +91,7 @@ export class Game {
     pl.spookT = 0;
     if (p) {
       p.owner = null;
+      p.bare = 0;
       p.seeds = 0;
       p.brain = makeBrain(this.rng);
     }
@@ -97,7 +99,7 @@ export class Game {
 
   /**
    * A player spawns by taking over an NPC that is already on the roof, usually
-   * well away from the others. From then on it looks like a robot.
+   * well away from the others. It goes on looking like that pigeon.
    */
   possess(pl) {
     const others = [...this.players.values()].filter((o) => o !== pl && o.pigeon).map((o) => o.pigeon);
@@ -114,7 +116,10 @@ export class Game {
     pick.brain = null;
     pick.seeds = C.START_SEEDS;
     pick.cool = 0.5;
+    pick.bare = 0;
     pl.pigeon = pick;
+    if (pl.mission) pl.mission = null; // a new bird, a new mission
+    pl.missionT = Math.max(pl.missionT, 3);
     pl.spookT = 0;
     pl.respawnT = 0;
     if (pl.bot) pl.hunter = makeHunter(this.rng);
@@ -124,7 +129,7 @@ export class Game {
   newRound() {
     for (const pl of this.players.values()) {
       this.release(pl);
-      Object.assign(pl, { score: 0, kills: 0, deaths: 0, innocents: 0, killedBy: '' });
+      Object.assign(pl, { score: 0, kills: 0, deaths: 0, innocents: 0, missions: 0, mission: null, missionT: 3, killedBy: '' });
     }
     this.threats = [];
     this.bolts = [];
@@ -151,6 +156,29 @@ export class Game {
     if (cmd.c) this.coo();
     if (out.fired) this.shoot(pl, cmd.y, cmd.p, viewTick, out.range);
     if (out.done === C.ACT_EAT) this.eat(p);
+    if (out.done) p.pecked = true;
+  }
+
+  /** The secret side of a player: hands out missions and pays for them. */
+  secrets(pl) {
+    const p = pl.pigeon, pecked = !!p.pecked;
+    p.pecked = false;
+    p.bare = Math.max(0, p.bare - C.DT);
+    if (!pl.mission) {
+      if ((pl.missionT -= C.DT) > 0) return;
+      pl.mission = newMission(p, this, pl.lastKind);
+      return;
+    }
+    const end = carryOut(pl.mission, p, this, pecked);
+    if (!end) return;
+    pl.lastKind = pl.mission.kind;
+    pl.mission = null;
+    pl.missionT = end === 'gone' ? 1 : C.MISSION_PAUSE;
+    if (end === 'gone') return;
+    p.bare = C.BARE_TIME;
+    if (this.scoring) { pl.score += C.MISSION_POINTS; pl.missions++; }
+    this.events.push({ e: 'bare', id: p.id });
+    this.events.push({ e: 'mission', to: pl.id, points: this.scoring ? C.MISSION_POINTS : 0 });
   }
 
   /** One player calls and every bird on the roof answers, so the call gives nobody away. */
@@ -174,6 +202,7 @@ export class Game {
     }
     for (const pl of this.players.values()) {
       if (pl.bot && pl.pigeon) this.runBot(pl);
+      if (pl.pigeon) this.secrets(pl);
       pl.spookT = Math.max(0, pl.spookT - C.DT);
       if (!pl.pigeon && (pl.respawnT -= C.DT) <= 0) this.possess(pl);
     }
@@ -199,7 +228,7 @@ export class Game {
 
   runBot(pl) {
     const p = pl.pigeon;
-    const { cmd, shoot } = thinkHunter(pl.hunter, p, this);
+    const { cmd, shoot } = thinkHunter(pl.hunter, p, this, pl.mission);
     if (shoot) {
       cmd.f = true;
       cmd.y = yawTo(p.x, p.z, shoot[0], shoot[2]);
@@ -207,6 +236,7 @@ export class Game {
     const out = stepBody(p, cmd, this.food);
     if (out.fired) this.launch(pl, shoot, out.range);
     if (out.done === C.ACT_EAT) this.eat(p);
+    if (out.done) p.pecked = true;
   }
 
   glide(p) {
@@ -269,6 +299,7 @@ export class Game {
     const from = mouthOf(p.x, p.y, p.z, p.yaw), dir = towards(from, target);
     const ahead = Math.round(clamp(this.tick - viewTick, 0, C.MAX_REWIND_TICKS));
     const bolt = { n: this.nextId++, by: pl, bird: p.id, at: from, dir, left: range };
+    p.bare = C.BARE_TIME;
     this.events.push({ e: 'shot', id: p.id, n: bolt.n, k: this.tick, ahead, from, dir, range });
     for (const o of this.players.values()) if (o.bot && o !== pl && o.pigeon) hearShot(o.hunter, o.pigeon, p);
     for (let i = 1; i <= ahead; i++) if (!this.fly(bolt, this.positionsAt(this.tick - ahead + i))) return;

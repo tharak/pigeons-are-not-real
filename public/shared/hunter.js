@@ -1,14 +1,16 @@
 // A computer opponent. It blends in by thinking like an NPC, and it hunts only
-// with evidence a person at the screen would have too: who looks like a robot from
-// close by, who fired, who the flock runs from, who runs or never stops walking.
+// with evidence a person at the screen would have too: whose disguise dropped, who
+// fired, who the flock runs from, who runs or never stops walking. In between it
+// carries out its secret missions, which is when others can catch it.
 import * as C from './config.js';
 import { angleDiff, dist2d, yawTo } from './math.js';
+import { inPlace } from './missions.js';
+import { isFree } from './nav.js';
 import { goTo, makeBrain, thinkNpc } from './npc.js';
-import { canSee, chargeFor } from './physics.js';
+import { canSee, chargeFor, isBare } from './physics.js';
 
 const SIGHT = 20;
 const SHOOT_FROM = 15;
-const TELL_ROBOTS = 13; // the distance at which one passes for a pigeon
 
 export const makeHunter = (rng) => ({
   brain: makeBrain(rng), suspicion: new Map(), prey: 0, aim: 0, repath: 0, lie: 0,
@@ -36,7 +38,7 @@ function watch(h, me, g, dt) {
     const scary = g.threats.includes(o);
     const spookedNearby = !scary && g.threats.some((t) => dist2d(t.x, t.z, o.x, o.z) < C.SPOOK_RADIUS + 3);
     let gain = 0;
-    if (o.owner && d < TELL_ROBOTS) gain += 0.05 + 0.4 * (1 - d / TELL_ROBOTS); // a player's bird is a robot
+    if (isBare(o)) gain += 2.2 * (1 - d / (SIGHT + 10)); // nothing about that is a pigeon
     if (scary) gain += 0.8; // the empty circle around them says it all
     if (d < SIGHT && !spookedNearby) {
       if (o.speed > C.WALK_SPEED + 0.8) gain += 0.22;
@@ -53,7 +55,7 @@ function watch(h, me, g, dt) {
 }
 
 /** Returns { cmd, shoot: point or null }. */
-export function thinkHunter(h, me, g, dt = C.DT) {
+export function thinkHunter(h, me, g, mission = null, dt = C.DT) {
   watch(h, me, g, dt);
   me.brain = h.brain;
   const r = g.rng;
@@ -94,12 +96,39 @@ export function thinkHunter(h, me, g, dt = C.DT) {
     }
   } else {
     h.prey = 0;
-    if (me.seeds < 2 && h.brain.mode === 'idle' && g.food.length) {
+    if (mission) h.work = pursue(mission, h, me, g, dt);
+    if (h.work && mission) { /* on it */ } else if (me.seeds < 2 && h.brain.mode === 'idle' && g.food.length) {
       const f = [...g.food].sort((a, b) => dist2d(me.x, me.z, a.x, a.z) - dist2d(me.x, me.z, b.x, b.z))[0];
       goTo(me, h.brain, f.x + r() - 0.5, f.z + r() - 0.5, 'eat');
     }
   }
   return { cmd: { ...thinkNpc(me, g, dt), h: charging }, shoot: null };
+}
+
+/** Goes about a mission the way a pigeon goes about anything: with breaks. Returns whether it is busy with it. */
+function pursue(m, h, me, g, dt) {
+  const b = h.brain, r = g.rng, there = inPlace(m, me, g);
+  if (m.kind === 'watch' && there) { if (b.mode === 'idle') b.t = Math.max(b.t, 0.5); else if (b.mode !== 'flee') { b.mode = 'idle'; b.t = 1; } return true; }
+  if (b.mode !== 'idle' || r() > dt * 0.7) return false;
+  if (m.kind === 'tail') {
+    if (there) return false;
+    const a = r() * Math.PI * 2, x = m.x + Math.sin(a) * 1.6, z = m.z + Math.cos(a) * 1.6;
+    if (isFree(x, z)) goTo(me, b, x, z);
+    return true;
+  }
+  if (there) { b.mode = 'peck'; b.left = m.need - m.have; b.gap = 0.2; return true; }
+  const s = m.place;
+  if (m.kind === 'watch') { // beside it, then up
+    const wide = s.hw > s.hd, along = (r() * 2 - 1) * ((wide ? s.hw : s.hd) - 0.5), off = (r() < 0.5 ? -1 : 1) * ((wide ? s.hd : s.hw) + 0.9);
+    const x = s.x + (wide ? along : off), z = s.z + (wide ? off : along);
+    if (isFree(x, z)) { b.perch = { x: s.x + (wide ? along : 0), z: s.z + (wide ? 0 : along), y: s.y1 }; goTo(me, b, x, z, 'perch'); }
+    return true;
+  }
+  for (let i = 0; i < 12; i++) {
+    const a = r() * Math.PI * 2, x = s.x + Math.sin(a) * (s.hw + 0.8), z = s.z + Math.cos(a) * (s.hd + 0.8);
+    if (isFree(x, z)) { goTo(me, b, x, z, 'peck'); break; }
+  }
+  return true;
 }
 
 const idleCmd = () => ({ m: null, r: false, j: false, a: 0 });
