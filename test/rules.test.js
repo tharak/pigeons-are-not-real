@@ -4,8 +4,10 @@ import * as C from '../public/shared/config.js';
 import { Game } from '../public/shared/game.js';
 import { SOLIDS } from '../public/shared/map.js';
 import { dist2d, yawTo } from '../public/shared/math.js';
+import { carryOut } from '../public/shared/missions.js';
 import { cameraFor, isBare, stepBody, newBody, visibleState } from '../public/shared/physics.js';
 import { Room } from '../public/shared/room.js';
+import { inSight } from '../public/src/mark.js';
 
 const still = { m: null, r: false, j: false, a: 0 };
 const put = (p, x, z) => Object.assign(p, { x, y: 0, z, vy: 0, speed: 0, grounded: true, act: 0, actT: 0, fly: null });
@@ -249,6 +251,22 @@ test('pecking beside a vent bugs it, and pecking elsewhere does not', () => {
   for (let i = 0; i < C.BUG_PECKS; i++) { assert.equal(p.bare, 0); peck(); }
   assert.equal(a.missions, 1);
   assert.equal(a.score, C.MISSION_POINTS);
+});
+
+test('you are told that you are there exactly where pecking counts', () => {
+  const room = new Room({ seed: 1, npcs: 5 });
+  let snap;
+  for (const id of ['a', 'b']) room.join(id, id, (m) => { if (id === 'a') snap = m; });
+  for (let i = 0; i < 10; i++) room.tick();
+  const { game: g } = room, a = g.players.get('a'), p = a.pigeon, vent = SOLIDS.find((s) => s.kind === 'vent'), ac = SOLIDS.find((s) => s.kind === 'ac');
+  for (const [s, edge] of [[vent, vent.r], [ac, ac.hw]]) for (const [gap, want] of [[C.BUG_REACH - 0.1, true], [C.BUG_REACH + 0.1, false]]) {
+    a.mission = { kind: 'bug', place: s, x: s.x, z: s.z, have: 0, need: C.BUG_PECKS };
+    put(p, s.x + edge + gap, s.z);
+    room.broadcast();
+    assert.equal(inSight(snap.me.mission, p, new Map(), 0).there, want, `${s.kind}, ${gap.toFixed(1)} m from its side`);
+    carryOut(a.mission, p, g, true);
+    assert.equal(a.mission.have, want ? 1 : 0);
+  }
 });
 
 test('a finished mission drops the disguise for a moment, where all can see it', () => {

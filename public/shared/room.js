@@ -4,6 +4,7 @@
 import * as C from './config.js';
 import { Game } from './game.js';
 import { clamp } from './math.js';
+import { inPlace } from './missions.js';
 import { BODY_KEYS, PITCH_MAX, PITCH_MIN, visibleLook, visibleState } from './physics.js';
 
 const BOT_NAMES = ['Gertrude', 'Sir Coos', 'Crumbsworth', 'Beaky', 'Lord Flap', 'Dovetail', 'Pidge'];
@@ -132,7 +133,7 @@ export class Room {
         me: {
           ack: c.ack, id: p ? p.id : 0, body: p ? BODY_KEYS.map((k) => p[k]) : null,
           spook: round(pl.spookT), respawn: round(Math.max(0, pl.respawnT)), killedBy: pl.killedBy,
-          ...(m && { mission: { k: m.kind, at: m.place?.kind, x: round(m.x), z: round(m.z), h: m.place?.y1 ?? 0, bird: m.bird, have: round(m.have), need: m.need } }),
+          ...(m && { mission: { k: m.kind, at: m.place?.kind, x: round(m.x), z: round(m.z), h: m.place?.y1 ?? 0, bird: m.bird, have: round(m.have), need: m.need, there: inPlace(m, p, g) } }),
         },
       });
       c.events = [];
