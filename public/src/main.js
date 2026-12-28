@@ -1,9 +1,10 @@
 import * as THREE from 'three';
 import * as C from '../shared/config.js';
 import { Game } from '../shared/game.js';
+import { FUSES } from '../shared/map.js';
 import { dist2d } from '../shared/math.js';
 import {
-  cameraFor, foodNear, groundAt, mouthOf, rangeOf, rayWorld, touchPigeon, towards, underCrosshair, visibleState,
+  barrelOf, cameraFor, foodNear, groundAt, outfitOf, rayWorld, touchPigeon, towards, underCrosshair, visibleState,
 } from '../shared/physics.js';
 import { Sound } from './audio.js';
 import { Bird, BirdPainter } from './birds.js';
@@ -12,9 +13,10 @@ import { Food } from './food.js';
 import { Effects } from './fx.js';
 import { Hud } from './hud.js';
 import { Input } from './input.js';
-import { Laser } from './laser.js';
+import { Shots } from './musket.js';
 import { host, join, online, practice, waysToMeet } from './net.js';
 import { buildRooftop } from './rooftop.js';
+import { wardrobe } from './wardrobe.js';
 import { Predictor, Timeline } from './world.js';
 
 const $ = (id) => document.getElementById(id);
@@ -48,7 +50,7 @@ const roof = buildRooftop(scene, { shadowSize: coarse ? 1024 : 2048 });
 const painter = new BirdPainter(scene);
 const crumbs = new Food(scene);
 const fx = new Effects(scene);
-const laser = new Laser(scene, fx);
+const shots = new Shots(scene, fx);
 const sound = new Sound();
 const hud = new Hud();
 
@@ -58,16 +60,25 @@ const ring = new THREE.Mesh(
   new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, depthWrite: false }),
 );
 scene.add(ring);
-// and one where your secret mission is
-const goal = new THREE.Mesh(new THREE.RingGeometry(0.72, 0.9, 6).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0xffe08a, transparent: true, opacity: 0.85, depthWrite: false }));
+// and one where your secret mission is, with an arrow above it that shows through walls
+const goal = new THREE.Mesh(new THREE.RingGeometry(0.72, 0.9, 6).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0xffd34d, transparent: true, opacity: 0.85, depthWrite: false, toneMapped: false }));
 goal.visible = false;
+const arrow = new THREE.Mesh(new THREE.ConeGeometry(0.2, 0.42, 4).rotateX(Math.PI), new THREE.MeshBasicMaterial({ color: 0xffd34d, transparent: true, opacity: 0.95, depthTest: false, fog: false, toneMapped: false }));
+arrow.renderOrder = 9;
+goal.add(arrow);
 scene.add(goal);
+/** For each kind of mission, the size of that ring and the height of the arrow. */
+const GOALS = { hop: [1.3, 1.5], lap: [2.2, 2.5], stare: [0.7, 1.9], dash: [1.4, 1.3] };
 
 function resize() {
   const w = innerWidth, h = innerHeight;
   renderer.setSize(w, h, false);
   camera.aspect = w / h;
-  camera.fov = w < h ? 74 : 62;
+  zoom(0);
+}
+/** aim: from 0 to 1. The crosshair stays in the middle, so this changes nothing about what a shot hits. */
+function zoom(aim) {
+  camera.fov = (innerWidth < innerHeight ? 74 : 62) * (1 - 0.22 * aim);
   camera.updateProjectionMatrix();
 }
 addEventListener('resize', resize);
@@ -105,8 +116,9 @@ function end() {
   match = null;
   paused = false;
   input.stop();
-  sound.hum(0);
-  laser.clear();
+  shots.clear();
+  fx.clear();
+  zoom(0);
   hud.show(false);
   $('pause').hidden = true;
 }
@@ -140,7 +152,6 @@ function pause() {
   if (!match || paused) return;
   paused = true;
   input.stop();
-  sound.hum(0);
   $('pause').hidden = false;
   const { pausable, hosting } = match.conn, alone = match.snap?.phase === 'waiting';
   $('pauseTitle').textContent = pausable ? 'Paused' : hosting ? 'You are still hosting' : 'You are still in the game';
@@ -184,22 +195,18 @@ const others = (m) => [...m.birds.values()].filter((b) => b.id !== m.me.id).map(
 function happen(m, e) {
   const you = m.conn.you;
   if (e.e === 'shot') {
-    if (e.id === m.me.id && laser.confirm(e.n)) return; // it left when you let go of the button
-    const [x, y, z] = e.from, b = m.birds.get(e.id), me = m.me.body;
-    laser.fire({
-      ...e, tick: e.k, near: !!me && touchPigeon(e.from, e.dir, e.range, [me.x, me.y, me.z], 1.5) < e.range,
-      begin: () => {
-        b?.shoot(Math.asin(e.dir[1]));
-        fx.flash(x, y, z);
-        sound.laser({ x, z });
-      },
+    if (e.id === m.me.id && shots.confirm(e.n)) return; // it left when you pressed the button
+    const b = m.birds.get(e.id), me = m.me.body;
+    shots.fire({
+      ...e, tick: e.k, near: !!me && touchPigeon(e.from, e.dir, C.MUSKET_RANGE, [me.x, me.y, me.z], 1.5) < C.MUSKET_RANGE,
+      begin: () => bang(b, e.from, e.dir),
     });
   } else if (e.e === 'kill') {
     const b = m.birds.get(e.id);
     if (b) {
-      laser.land(e.n, [b.x, b.y + 0.45, b.z]);
+      shots.land(e.n, [b.x, b.y + 0.45, b.z]);
       m.birds.delete(e.id);
-      if (e.victim) b.look = (b.look % C.LOOKS) + C.LOOKS; // so it was one of them
+      b.robot = !!e.victim; // so it was one of them
       b.dead = 0.001;
       m.corpses.push(b);
       fx.feathers(b.x, b.y, b.z, b.robot ? SCRAP : FEATHERS[b.look] || FEATHERS[0]);
@@ -213,8 +220,7 @@ function happen(m, e) {
       if (e.victim) sound.win(); else sound.oops();
     }
   } else if (e.e === 'seed') sound.seed();
-  else if (e.e === 'mission') { hud.done(e.points); sound.win(); }
-  else if (e.e === 'bare') { const b = m.birds.get(e.id); if (b) { sound.beep(b); fx.flash(b.x, b.y + 0.6, b.z); } }
+  else if (e.e === 'mission') { hud.mission(e); if (e.done) sound.win(); else sound.oops(); }
   else if (e.e === 'coo') {
     m.cooT = 3;
     const near = [...m.birds.values()].sort((a, b) => dist2d(a.x, a.z, sound.ear.x, sound.ear.z) - dist2d(b.x, b.z, sound.ear.x, sound.ear.z));
@@ -226,36 +232,48 @@ function happen(m, e) {
   }
 }
 
+/** A bird, if it is on the screen, fires its musket. */
+function bang(b, from, dir) {
+  b?.shoot(Math.asin(dir[1]));
+  const end = b ? b.muzzle : from;
+  fx.flash(...end, 0.12, 1.7);
+  fx.smoke(end, dir);
+  sound.bang({ x: from[0], z: from[2] });
+}
+
 /** Read the controls and run the local bird one tick ahead of the server. */
 function playerTick(m) {
   const cmd = paused ? { m: null, r: false, j: false, a: 0, c: false, h: false, f: false, y: input.yaw, p: input.pitch } : input.take();
   if (!m.me.body || m.snap.phase === 'over') return;
   const b = m.me.body;
-  if (cmd.f && b.seeds === 0) sound.empty();
-  const out = m.me.step(cmd, m.food);
+  const cool = b.cool, out = m.me.step(cmd, m.food), passed = (t) => cool > t && b.cool <= t;
+  if (cmd.f && !out.fired) {
+    if (cmd.h) sound.empty();
+    else m.tip = { text: 'Hold the right mouse button, or F, to take out your musket.', t: 2.5, low: true };
+  }
+  if (cmd.h && m.tip?.low) m.tip = null;
+  if (passed(2.8) || passed(2.1)) sound.ram();
+  if (passed(0.3)) sound.cock();
   m.conn.send({
     s: out.s, m: cmd.m, r: +cmd.r, j: +cmd.j, a: cmd.a, c: +cmd.c, h: +cmd.h, f: +cmd.f, y: cmd.y, p: cmd.p, k: m.line.now,
   });
   if (out.fired) {
-    // the same sum as in Game.shoot, so the bolt can be on its way before the rules have answered
-    const from = mouthOf(b.x, b.y, b.z, b.yaw);
+    // the same sum as in Game.shoot, so the ball can be on its way before the rules have answered
+    const from = barrelOf(b.x, b.y, b.z, b.yaw);
     const dir = towards(from, underCrosshair(cameraFor(b.x, b.y, b.z, cmd.y, cmd.p), others(m)).at);
-    laser.fire({ from, dir, range: out.range, tick: m.line.now, own: true });
-    m.birds.get(m.me.id)?.shoot(Math.asin(dir[1]));
-    fx.flash(...from);
-    sound.laser(b);
-    m.kick = 1;
-    if (m.aim?.bird && m.aim.far > out.range) m.shortT = 2.5;
+    shots.fire({ from, dir, tick: m.line.now, own: true });
+    bang(m.birds.get(m.me.id), from, dir);
+    m.kick = 3;
+    if (m.aim?.bird && m.aim.far > C.MUSKET_RANGE) m.tip = { text: `Too far away. A musket reaches ${C.MUSKET_RANGE} m.`, t: 2.5 };
   }
   if (out.hopped) sound.hop(b);
   if (b.act && b.actT > (b.act === C.ACT_EAT ? C.EAT_TIME : C.PECK_TIME) - C.DT / 2) for (let i = 0; i < (b.act === C.ACT_EAT ? 4 : 1); i++) setTimeout(() => sound.peck(b), 120 + i * 370);
 }
 
-function show(birds, id, look, x, y, z, yaw, state, charge, dt) {
+function show(birds, id, outfit, x, y, z, yaw, state, dt) {
   let b = birds.get(id);
-  if (!b) birds.set(id, b = new Bird(id, look));
-  b.look = look;
-  b.charge = charge;
+  if (!b) birds.set(id, b = new Bird(id, outfit));
+  b.dress(outfit);
   b.seen = true;
   b.place(x, y, z, yaw, state, dt);
   b.animate(dt);
@@ -306,8 +324,8 @@ function matchFrame(m, dt, real) {
   if (me) {
     const cam = cameraFor(me.x, me.y, me.z, input.yaw, input.pitch);
     const all = others(m), { at, bird } = underCrosshair(cam, all);
-    const from = mouthOf(me.x, me.y, me.z, input.yaw), dir = towards(from, at);
-    const wall = rayWorld(...from, ...dir, rangeOf(me.charge));
+    const from = barrelOf(me.x, me.y, me.z, input.yaw), dir = towards(from, at);
+    const wall = rayWorld(...from, ...dir, C.MUSKET_RANGE);
     const len = Math.min(wall, ...all.map((p) => touchPigeon(from, dir, wall, p)));
     m.aim = { bird: bird >= 0, far: Math.hypot(at[0] - from[0], at[1] - from[1], at[2] - from[2]), from, dir, len, hits: len < wall };
     hideMe = cam.back < 1.1;
@@ -325,18 +343,21 @@ function matchFrame(m, dt, real) {
   }
   sound.ear = { x: camera.position.x, z: camera.position.z, yaw: input.yaw };
 
-  sound.hum(paused ? 0 : m.me.body?.charge ?? 0);
-  laser.update(dt, m.line.now, m.lead);
-  laser.aim(me?.charge > 0 && !paused ? m.aim : null, camera, dt);
+  const body = m.me.body, aiming = !!body?.aim, loaded = !!body && body.cool <= 0 && body.seeds > 0;
+  m.zoom = (m.zoom || 0) + ((aiming ? 1 : 0) - (m.zoom || 0)) * Math.min(1, dt * 12);
+  zoom(calm ? 0 : m.zoom);
+  shots.update(dt, m.line.now, m.lead);
+  shots.aim(aiming && loaded ? m.aim : null, camera, dt);
 
-  m.line.each((id, look, x, y, z, yaw, state, charge) => {
+  m.line.each((id, outfit, x, y, z, yaw, state) => {
     if (id === m.me.id && me) return;
     if (m.corpses.some((c) => c.id === id)) return; // the picture lags the news
-    painter.draw(show(m.birds, id, look, x, y, z, yaw, state, charge, dt));
+    painter.draw(show(m.birds, id, outfit, x, y, z, yaw, state, dt));
   });
   if (me) {
-    const look = m.snap.birds.find((b) => b[0] === m.me.id)?.[1] ?? 0;
-    const b = show(m.birds, m.me.id, look, me.x, me.y, me.z, me.yaw, me.state, me.charge, dt);
+    const outfit = m.snap.birds.find((b) => b[0] === m.me.id)?.[1] ?? 0;
+    const b = show(m.birds, m.me.id, outfit, me.x, me.y, me.z, me.yaw, me.state, dt);
+    if (aiming) b.aimPitch = Math.asin(m.aim.dir[1]);
     if (!hideMe) painter.draw(b);
   }
   sweep(m.birds);
@@ -357,15 +378,23 @@ function matchFrame(m, dt, real) {
     const all = [...m.birds.values()];
     sound.coo(all[Math.floor(Math.random() * all.length)]);
   }
-  const task = me && m.snap.phase !== 'over' ? m.snap.me.mission : null, way = task ? inSight(task, me, m.birds, input.yaw) : null;
+  const task = me && m.snap.phase !== 'over' ? m.snap.me.mission : null, way = task ? inSight(task, me, input.yaw) : null;
   goal.visible = !!way;
-  if (way) { goal.position.set(way.x, way.y + 0.05, way.z); goal.rotation.y = clock; goal.scale.setScalar(task.k === 'tail' ? 0.8 : 1 + Math.sin(clock * 4) * 0.12); }
-  m.shortT = Math.max(0, (m.shortT || 0) - dt);
-  const charge = m.me.body?.charge ?? 0;
+  if (way) {
+    const [wide, high] = GOALS[task.k], wall = task.k === 'stare' && FUSES.find((f) => f.x === task.x && f.z === task.z);
+    const big = Math.max(1, way.far / 11);
+    goal.position.set(task.x, 0.05, task.z);
+    if (wall) goal.position.add({ x: Math.sin(wall.yaw) * 0.65, y: 0, z: Math.cos(wall.yaw) * 0.65 });
+    goal.rotation.y = clock;
+    goal.scale.set(wide, 1, wide);
+    arrow.position.y = high + 0.2 * big + (calm ? 0 : Math.sin(clock * 4) * 0.12);
+    arrow.scale.set(big / wide, big, big / wide);
+  }
+  if (m.tip && (m.tip.t -= dt) <= 0) m.tip = null;
   hud.frame({
-    snap: m.snap, you: m.conn.you, seeds: m.me.body?.seeds ?? 0, cool: m.me.body?.cool ?? 0,
+    snap: m.snap, you: m.conn.you, seeds: body?.seeds ?? 0, cool: body?.cool ?? 0,
     nearFood: !!me && !!foodNear(me.x, me.z, m.food),
-    charge, reach: !!m.aim?.hits, short: m.shortT > 0, way,
+    aiming, reach: aiming && loaded && !!m.aim?.hits, tip: m.tip?.text, way,
   });
 }
 
@@ -382,12 +411,11 @@ function idleFrame(dt) {
     g.step();
     g.events = [];
     if (g.tick % 2) continue;
-    // the disguise of a few drops now and then, to show what to look for
-    idle.line.push({ k: g.tick, birds: g.pigeonList.map((p, i) => [p.id, [3, 11, 28].includes(i) && (g.tick / C.TICK_RATE + i) % 6 < C.BARE_TIME ? p.look + C.LOOKS : p.look, p.x, p.y, p.z, p.yaw, visibleState(p)]) });
+    idle.line.push({ k: g.tick, birds: g.pigeonList.map((p) => [p.id, outfitOf(p), p.x, p.y, p.z, p.yaw, visibleState(p)]) });
   }
   idle.line.advance(dt);
   crumbs.set(g.food);
-  idle.line.each((id, look, x, y, z, yaw, state) => painter.draw(show(idle.birds, id, look, x, y, z, yaw, state, 0, dt)));
+  idle.line.each((id, outfit, x, y, z, yaw, state) => painter.draw(show(idle.birds, id, outfit, x, y, z, yaw, state, dt)));
   sweep(idle.birds);
   ring.visible = goal.visible = false;
   const a = 0.55 + (calm ? 0 : Math.sin(clock * 0.05) * 0.3);
@@ -401,6 +429,10 @@ const typed = () => $('code').value.toUpperCase().replace(/[^A-Z0-9]/g, '').slic
 $('name').value = store.get('name') || '';
 $('bots').value = store.get('bots') || '2';
 if (coarse) document.body.classList.add('touch');
+
+let hat = Number(store.get('hat') ?? -1);
+if (!C.HATS[hat]) hat = -1;
+wardrobe($('hats'), hat, (i) => { store.set('hat', hat = i); });
 
 let way = ''; // how to reach other players, see net.js
 const inviteLink = (code) => { const u = new URL(location.href); u.hash = ''; u.search = `?room=${code}`; return u.href; };
@@ -418,7 +450,7 @@ function hostGame() {
   const pick = crypto.getRandomValues(new Uint32Array(6));
   const code = vacant || Array.from(pick, (n) => 'ABCDEFGHJKMNPQRSTUVWXYZ'[n % 23]).join('');
   const name = $('name').value || 'Host';
-  begin((on) => (way === 'server' ? online : host)({ name, code, ...on }), code);
+  begin((on) => (way === 'server' ? online : host)({ name, hat, code, ...on }), code);
   copyInvite();
 }
 
@@ -426,14 +458,14 @@ function joinGame() {
   const code = typed();
   if (!code) { menu('Type the code your friend gave you, or host a game yourself.'); $('code').focus(); return; }
   store.set('name', $('name').value);
-  begin((on) => (way === 'server' ? online : join)({ name: $('name').value, code, ...on }), code);
+  begin((on) => (way === 'server' ? online : join)({ name: $('name').value, hat, code, ...on }), code);
 }
 
 $('practice').addEventListener('click', () => {
   store.set('name', $('name').value);
   store.set('bots', $('bots').value);
   const bots = Math.min(7, Math.max(1, Number($('bots').value) || 2));
-  begin((on) => practice({ name: $('name').value || 'You', bots, ...on }));
+  begin((on) => practice({ name: $('name').value || 'You', hat, bots, ...on }));
 });
 $('host').addEventListener('click', hostGame);
 $('onlineForm').addEventListener('submit', (e) => { e.preventDefault(); joinGame(); });
@@ -472,5 +504,5 @@ waysToMeet().then((w) => {
 });
 
 // a handle for the console and for scripted browser checks
-window.pigeonGame = { get match() { return match; }, input, laser };
+window.pigeonGame = { get match() { return match; }, input, shots };
 requestAnimationFrame(frame);

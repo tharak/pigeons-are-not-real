@@ -9,9 +9,9 @@
 import { DT, MEETING_POINT, VERSION } from '../shared/config.js';
 import { Room } from '../shared/room.js';
 
-export function practice({ name, bots, onSnap }) {
+export function practice({ name, hat, bots, onSnap }) {
   const room = new Room({ bots });
-  room.join('me', name, (m) => { if (m.t === 'snap') onSnap(m); });
+  room.join('me', name, (m) => { if (m.t === 'snap') onSnap(m); }, hat);
   let owed = 0;
   return {
     you: 'me',
@@ -71,7 +71,7 @@ const QUIET = 4; // a friend asks for a new connection
 const GIVE_UP = 30; // a friend stops trying
 const KEEP_SEAT = 35; // the host gives up a friend's bird and score
 
-export function host({ name, code, onSnap, onEnd }) {
+export function host({ name, hat, code, onSnap, onEnd }) {
   const room = new Room();
   const seats = new Map(); // one for each friend: { id, link, quiet: seconds since we heard from them }
   const sleep = stayAwake();
@@ -93,7 +93,7 @@ export function host({ name, code, onSnap, onEnd }) {
     update() {},
     close: () => finish(),
   };
-  room.join('host', name, (m) => { if (m.t === 'snap') onSnap(m); });
+  room.join('host', name, (m) => { if (m.t === 'snap') onSnap(m); }, hat);
   const free = (key) => { room.leave(seats.get(key).id); seats.delete(key); };
   const stop = everyTick(() => {
     room.tick();
@@ -103,7 +103,7 @@ export function host({ name, code, onSnap, onEnd }) {
   });
 
   const welcome = (link) => {
-    const { name: called, seat, v } = link.metadata ?? {};
+    const { name: called, hat: liked, seat, v } = link.metadata ?? {};
     let broke = false; // rather than being closed by the friend
     const refuse = (why) => { link.send({ t: 'refused', why }); setTimeout(() => link.close(), 400); };
     /** The friend's own seat: a new one, or the one they had on an earlier connection. */
@@ -122,7 +122,7 @@ export function host({ name, code, onSnap, onEnd }) {
       room.join(s.id, called, (m) => {
         // someone on a stalled connection skips snapshots instead of piling them up
         if (s.link.open && (s.link.dataChannel?.bufferedAmount ?? 0) < BACKLOG) s.link.send(m);
-      });
+      }, liked);
       return s;
     };
     link.on('open', () => {
@@ -158,7 +158,7 @@ export function host({ name, code, onSnap, onEnd }) {
   return me;
 }
 
-export function join({ name, code, onSnap, onEnd }) {
+export function join({ name, hat, code, onSnap, onEnd }) {
   const seat = Math.random().toString(36).slice(2); // how the host knows us when we come back
   const sleep = stayAwake();
   let peer = null, over = false, asked = 0;
@@ -187,7 +187,7 @@ export function join({ name, code, onSnap, onEnd }) {
   const dial = () => {
     tried = 0;
     if (next !== link) next?.close();
-    const l = next = peer.connect(PREFIX + code, { reliable: true, serialization: 'json', metadata: { name, seat, v: VERSION } });
+    const l = next = peer.connect(PREFIX + code, { reliable: true, serialization: 'json', metadata: { name, hat, seat, v: VERSION } });
     if (!l) return;
     let broke = false;
     l.on('data', (m) => {
@@ -230,10 +230,10 @@ export function join({ name, code, onSnap, onEnd }) {
 
 // --- through the game server ----------------------------------------------
 
-export function online({ name, code, onSnap, onEnd }) {
+export function online({ name, hat, code, onSnap, onEnd }) {
   const url = new URL('ws', location.href);
   url.protocol = location.protocol === 'https:' ? 'wss:' : 'ws:';
-  url.search = new URLSearchParams({ room: code, name });
+  url.search = new URLSearchParams({ room: code, name, hat });
   const ws = new WebSocket(url);
   let over = false;
   const end = (why) => { if (!over) { over = true; onEnd(why); } };

@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>Pigeons Are Not Real</title>
-<meta name="claude:search" content="Pigeons Are Not Real is a third-person shooter where the player is a robot pigeon hiding in a flock on a city rooftop at sunset. Find the other robots among the ordinary pigeons and hit them with a laser from the beak, which reaches farther the longer it is charged; shooting an innocent bird costs points and makes the flock flee from the shooter. A 3D hidden-in-plain-sight browser game with practice matches against computer opponents.">
+<meta name="claude:search" content="Pigeons Are Not Real is a third-person shooter where the player is a robot pigeon hiding in a flock on a city rooftop at sunset. Find the other robots among the ordinary pigeons and shoot them with a musket that is loud, smoky and slow to reload; secret missions make players act suspiciously; every pigeon wears a hat; shooting an innocent bird costs points and makes the flock flee from the shooter. A 3D hidden-in-plain-sight browser game with practice matches against computer opponents.">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -17,11 +17,12 @@
 <main id="menu">
   <div class="intro">
     <h1>Pigeons Are Not Real</h1>
-    <p class="lead">At least, not all of them. A few of these birds are players, and so are you. You all look like ordinary pigeons, so act like one. Carry out your secret missions, catch the others at theirs, and fire your laser first. Hit a real pigeon and the whole flock runs from you.</p>
+    <p class="lead">At least, not all of them. A few of these birds are players, and so are you. You all look like ordinary pigeons, so act like one. But your secret missions are nothing a pigeon would do. Catch the others at theirs, and shoot them. Hit a real pigeon and the whole flock runs from you.</p>
   </div>
   <div class="panel">
     <label for="name">Your name</label>
     <input id="name" maxlength="16" autocomplete="off" placeholder="Pigeon">
+    <fieldset id="hats"><legend>Your hat: <b>Any hat</b></legend><div></div></fieldset>
     <div class="row">
       <label for="bots" class="grow">Computer opponents</label>
       <select id="bots"><option>1</option><option>2</option><option>3</option><option>5</option></select>
@@ -40,11 +41,11 @@
     <p id="error" role="alert"></p>
     <dl class="keys">
       <dt>W A S D</dt><dd>walk</dd><dt>Shift</dt><dd>run</dd>
-      <dt>Mouse</dt><dd>look</dd><dt>Click</dt><dd>laser</dd>
+      <dt>Right button, F</dt><dd>hold to aim</dd><dt>Click</dt><dd>fire</dd>
       <dt>E</dt><dd>peck, eat</dd><dt>Q</dt><dd>coo-coo</dd>
       <dt>Space</dt><dd>hop</dd><dt>M</dt><dd>sound</dd>
     </dl>
-    <p class="small"><span class="touch-only">Left thumb walks, right thumb looks. </span>Hold the laser to charge it: the longer, the farther it reaches. Aim ahead of birds on the move. Hop again in the air to clear a shot. Peck at crumbs for more seeds, its fuel. Your disguise drops while you charge, after you fire and when you finish a mission.</p>
+    <p class="small"><span class="touch-only">Left thumb walks, right thumb looks. </span><span class="touch-only">Tap Aim, then Fire. </span>Your musket is out only while you aim, and then everyone can see it. A shot makes a bang and a cloud of smoke, and loading the next takes 4 seconds. Aim ahead of birds on the move. Hop again in the air to clear a shot. Peck at crumbs for more seeds to fire.</p>
   </div>
 </main>
 
@@ -57,7 +58,7 @@
   <div id="spook" hidden><b>The flock is fleeing from you</b><span>Everyone can see it for <i id="spookT">7</i> s</span></div>
   <div id="wait" hidden><b id="waitTitle"></b><span id="waitText"></span><button class="copy" hidden>Copy the invite link (C)</button></div>
   <div id="dead" hidden><b id="deadBy"></b><span id="deadT"></span></div>
-  <div id="mission" hidden><span id="missionWay" aria-hidden="true">↑</span><div><b id="missionWhat"></b><span id="missionHow"></span></div><i id="missionBar"></i></div>
+  <div id="mission" hidden><span id="missionWay" aria-hidden="true">↑</span><div><b id="missionWhat"></b><span id="missionHow"></span></div><em id="missionT"></em><i id="missionBar"></i></div>
   <p id="hint"></p>
   <div id="seeds" aria-label="Seeds left"></div>
   <div id="over" hidden>
@@ -75,7 +76,8 @@
     <button data-do="peck">Peck</button>
     <button data-do="coo">Coo</button>
     <button data-do="hop">Hop</button>
-    <button data-do="fire">Laser</button>
+    <button data-do="aim" aria-pressed="false">Aim</button>
+    <button data-do="fire">Fire</button>
   </div>
 </div>
 

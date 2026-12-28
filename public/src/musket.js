@@ -1,25 +1,44 @@
-// Laser bolts on their way, and the path a charging laser would take.
+// The musket, its balls on their way, and the path that a shot would take.
 import * as THREE from 'three';
 import * as C from '../shared/config.js';
 import { rayWorld } from '../shared/physics.js';
+import { ball, merge, mix, part } from './geo.js';
 
-const STEP = C.BOLT_SPEED / C.TICK_RATE; // metres in one tick
-const LONG = 1.7;
+const STEP = C.BALL_SPEED / C.TICK_RATE; // metres in one tick
+const LONG = 1.6; // the streak behind a ball
 const PARTS = 16; // of the faint line that shows where a shot would go
 const FAINT = 0.2; // how much of it can be seen, at most
 const along = (from, dir, d) => [from[0] + dir[0] * d, from[1] + dir[1] * d, from[2] + dir[2] * d];
 
-export class Laser {
+export const MUZZLE = 1.02; // how far the barrel's end is from the origin of this shape, along +z
+export function musketShape() {
+  const WOOD = 0x7a4526, STEEL = 0x6f7885, DARK = 0x2c2f38, BRASS = 0xd9a441;
+  const box = (w, h, d, at, color, rot) => part(new THREE.BoxGeometry(w, h, d, 1, 1, 6), { at, color, rot });
+  const tube = (r0, r1, len, at, color) => part(new THREE.CylinderGeometry(r0, r1, len, 10).rotateX(Math.PI / 2), { at, color });
+  const grain = (v) => mix(WOOD, 0x5b3019, 0.5 + Math.sin(v.z * 40) * 0.5);
+  return merge([
+    tube(0.021, 0.027, 1.12, [0, 0.03, 0.46], STEEL), tube(0.03, 0.03, 0.03, [0, 0.03, MUZZLE - 0.02], DARK),
+    box(0.046, 0.05, 0.8, [0, -0.005, 0.38], grain),
+    box(0.05, 0.075, 0.2, [0, -0.02, -0.08], grain, [-0.3, 0, 0]),
+    box(0.056, 0.13, 0.22, [0, -0.075, -0.26], grain, [-0.22, 0, 0]), box(0.06, 0.14, 0.02, [0, -0.1, -0.37], BRASS, [-0.22, 0, 0]),
+    ...[0.22, 0.5, 0.76].map((z) => tube(0.037, 0.037, 0.022, [0, 0.018, z], BRASS)),
+    tube(0.007, 0.007, 0.72, [0, -0.038, 0.44], DARK), // the ramrod
+    box(0.016, 0.075, 0.03, [-0.034, 0.055, -0.03], DARK, [-0.5, 0, 0]), part(ball(6, 5), { at: [-0.034, 0.095, -0.05], scale: 0.017, color: BRASS }), // the hammer
+    box(0.014, 0.035, 0.07, [-0.032, 0.03, 0.02], STEEL),
+    part(new THREE.TorusGeometry(0.032, 0.006, 5, 12).rotateY(Math.PI / 2), { at: [0, -0.052, -0.01], color: BRASS }),
+  ]);
+}
+
+export class Shots {
   constructor(scene, fx) {
     this.fx = fx;
     this.flying = [];
-    const glow = (color, opacity) => new THREE.MeshBasicMaterial({ color, opacity, transparent: true, depthWrite: false, toneMapped: false });
-    const rod = (r) => new THREE.CylinderGeometry(r, r * 0.3, 1, 10, 1).rotateX(Math.PI / 2).translate(0, 0, 0.5);
-    // drawn from the outside in
-    const layers = [[0.2, 0x2f8dff, 0.32], [0.115, 0x58ccff, 0.7], [0.055, 0xffffff, 1]].map(([r, color, opacity]) => [rod(r), glow(color, opacity)]);
+    const lead = new THREE.Mesh(ball(12, 9).scale(0.075, 0.075, 0.075), new THREE.MeshBasicMaterial({ color: 0x1d1a20 }));
+    const streak = new THREE.CylinderGeometry(0.07, 0.012, 1, 8, 1, true).rotateX(Math.PI / 2).translate(0, 0, 0.5);
+    const air = new THREE.MeshBasicMaterial({ color: 0xfff3df, opacity: 0.55, transparent: true, depthWrite: false });
     this.shapes = Array.from({ length: C.MAX_PLAYERS * 2 }, () => {
       const m = new THREE.Group();
-      m.add(...layers.map(([g, mat], i) => Object.assign(new THREE.Mesh(g, mat), { renderOrder: i + 1 })));
+      m.add(lead.clone(), new THREE.Mesh(streak, air));
       m.visible = false;
       scene.add(m);
       return m;
@@ -52,21 +71,21 @@ export class Laser {
   clear() { this.flying = []; this.shown = 0; this.line.visible = this.spot.visible = false; }
 
   /**
-   * bolt: { from, dir, range, tick: when it left on the clock given to update(),
+   * shot: { from, dir, tick: when it left on the clock given to update(),
    *   ahead: ticks it had already flown then, n: its number, own, near, begin() }
    */
-  fire(bolt) {
-    this.flying.push({ ahead: 0, n: 0, ...bolt, limit: rayWorld(...bolt.from, ...bolt.dir, bolt.range) });
+  fire(shot) {
+    this.flying.push({ ahead: 0, n: 0, ...shot, limit: rayWorld(...shot.from, ...shot.dir, C.MUSKET_RANGE) });
   }
 
-  /** The rules have given a bolt that is already flying here its number. */
+  /** The rules have given a shot that is already flying here its number. */
   confirm(n) {
     const b = this.flying.find((q) => q.own && !q.n);
     if (b) b.n = n;
     return !!b;
   }
 
-  /** Bolt n has hit a bird at this point. If the picture is behind, it covers the rest in a blink. */
+  /** Shot n has hit a bird at this point. If the picture is behind, it covers the rest in a blink. */
   land(n, at) {
     this.fx.flash(...at, 0.25, 0.6);
     const b = this.flying.find((q) => q.n === n);
@@ -81,7 +100,7 @@ export class Laser {
 
   /**
    * now: the tick at which the other birds are being shown. lead: how far your own
-   * bird is ahead of that. A bolt coming at you (`near`) goes by your bird's clock,
+   * bird is ahead of that. A shot coming at you (`near`) goes by your bird's clock,
    * so that you see it where it can hit you; all others go by the flock's.
    */
   update(dt, now, lead) {
@@ -90,7 +109,7 @@ export class Laser {
       const flown = now + (b.near ? lead : 0) - b.tick + b.ahead;
       if (b.age === undefined) {
         if (flown < b.ahead) return true;
-        // it starts at the beak all the same, and makes up for lost time in the first moments
+        // it starts at the barrel all the same, and makes up for lost time in the first moments
         b.age = 0;
         b.late = flown;
         b.begin?.();
@@ -103,12 +122,13 @@ export class Laser {
     });
     this.shapes.forEach((m, i) => {
       const b = this.flying[i];
-      m.visible = b?.head > 0.05;
+      m.visible = b?.head > MUZZLE;
       if (!m.visible) return;
-      const tail = Math.max(0, b.head - LONG), wide = 1 + Math.sin(b.age * 80) * 0.15;
-      m.position.set(...along(b.from, b.dir, tail));
+      const long = Math.min(LONG, b.head - MUZZLE);
+      m.position.set(...along(b.from, b.dir, b.head));
       m.lookAt(...along(b.from, b.dir, b.head + 1));
-      m.scale.set(wide, wide, b.head - tail);
+      m.children[1].scale.z = long;
+      m.children[1].position.z = -long;
     });
   }
 
@@ -121,11 +141,11 @@ export class Laser {
       // The end glides from one thing to the next. That happens in the camera's view, so turning does not drag it along.
       const end = camera.worldToLocal(new THREE.Vector3(...along(path.from, path.dir, path.len)));
       tip.lerp(end, fresh ? 1 : Math.min(1, dt * 16));
-      this.tint.lerp(new THREE.Color(path.hits ? 0x7fe0ff : 0xffffff), fresh ? 1 : Math.min(1, dt * 12));
+      this.tint.lerp(new THREE.Color(path.hits ? 0xffc24a : 0xffffff), fresh ? 1 : Math.min(1, dt * 12));
       const from = new THREE.Vector3(...path.from), to = camera.localToWorld(tip.clone());
       const at = new THREE.Vector3(), side = new THREE.Vector3(), way = to.clone().sub(from), p = line.geometry.attributes.position;
       for (let i = 0; i <= PARTS; i++) {
-        at.lerpVectors(from, to, (i / PARTS) ** 2); // finer near the beak, where it is large on the screen
+        at.lerpVectors(from, to, (i / PARTS) ** 2); // finer near the barrel, where it is large on the screen
         side.subVectors(camera.position, at);
         const wide = Math.max(0.03, side.length() * 0.0045);
         side.cross(way).setLength(wide);

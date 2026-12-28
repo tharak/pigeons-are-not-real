@@ -1,6 +1,6 @@
 // The flock. An NPC produces the same commands a player's keyboard does, at the
 // same speeds, so nothing about how a bird moves gives a player away except
-// what the player chooses to do. It never sets `f` (fire).
+// what the player chooses to do. It never aims or fires.
 import * as C from './config.js';
 import { PERCHES } from './map.js';
 import { angleDiff, dist2d, yawTo } from './math.js';
@@ -13,13 +13,13 @@ export const makeBrain = (rng) => ({
   lastX: 0, lastZ: 0, stuck: 0,
 });
 
-/** The closest bird the flock is afraid of, ignoring the bird itself. */
+/** The closest thing the flock is afraid of, ignoring the bird itself. */
 export function nearestThreat(p, g) {
   let best = null;
   for (const t of g.threats) {
-    if (t === p) continue;
+    if (t.bird === p) continue;
     const d = dist2d(p.x, p.z, t.x, t.z);
-    if (!best || d < best.d) best = { d, x: t.x, z: t.z };
+    if (!best || d - t.reach < best.d - best.reach) best = { d, x: t.x, z: t.z, reach: t.reach };
   }
   return best;
 }
@@ -145,7 +145,7 @@ export function thinkNpc(p, g, dt = C.DT) {
   const cmd = { m: null, r: false, j: false, a: 0 };
 
   const threat = nearestThreat(p, g);
-  if (threat && threat.d < C.SPOOK_RADIUS + (b.mode === 'flee' ? 2 : 0)) {
+  if (threat && threat.d < threat.reach + (b.mode === 'flee' ? 2 : 0)) {
     b.alarm += dt;
     b.calm = 0.3;
     // the scare travels outward through the flock
@@ -176,7 +176,7 @@ export function thinkNpc(p, g, dt = C.DT) {
       b.gap = 0.1 + r() * 0.6;
       break;
     case 'hop':
-      if (b.left > 0 && p.vy < 1) { cmd.j = true; b.left--; } // the second one near the top of the first
+      if (b.left > 0 && p.vy < 1 && (p.grounded || p.airHop)) { cmd.j = true; b.left--; } // the second one near the top of the first
       if (r() < 0.3) cmd.m = p.yaw;
       if ((b.t -= dt) <= 0) idle(b, 0.3 + r() * 1.5);
       break;

@@ -10,7 +10,7 @@ import { angleDiff, clamp } from './math.js';
 export function newBody(x = 0, z = 0, yaw = 0) {
   return {
     x, y: 0, z, yaw, vy: 0, speed: 0, grounded: true, airHop: true, // whether it can still hop in the air
-    act: C.ACT_NONE, actT: 0, plantT: 0, cool: 0, seeds: 0, charge: 0,
+    act: C.ACT_NONE, actT: 0, plantT: 0, cool: 0, seeds: 0, aim: false,
   };
 }
 export const BODY_KEYS = Object.keys(newBody());
@@ -75,27 +75,24 @@ export const foodNear = (x, z, food) =>
 
 /**
  * Advance one pigeon by one tick.
- * cmd: { m: heading or null, r: run, j: jump, a: action, h: hold to charge, f: fire, y: aim yaw, p: aim pitch }
- * Returns what happened: { fired, range: of that shot, done: finished action, hopped }.
+ * cmd: { m: heading or null, r: run, j: jump, a: action, h: hold the musket up, f: fire, y: aim yaw, p: aim pitch }
+ * Returns what happened: { fired, done: finished action, hopped }.
  */
 export function stepBody(p, cmd, food, dt = C.DT) {
-  const out = { fired: false, range: 0, done: 0, hopped: false };
+  const out = { fired: false, done: 0, hopped: false };
   p.cool = Math.max(0, p.cool - dt);
   p.plantT = Math.max(0, p.plantT - dt);
 
-  if (cmd.f && p.cool <= 0 && p.seeds > 0) {
+  p.aim = !!cmd.h && p.grounded;
+  if (p.aim) { p.act = C.ACT_NONE; p.actT = 0; p.speed = Math.min(p.speed, C.AIM_SPEED); }
+  if (cmd.f && p.aim && p.cool <= 0 && p.seeds > 0) {
     p.seeds--;
-    p.cool = C.SHOT_COOLDOWN;
+    p.cool = C.RELOAD_TIME;
     p.plantT = C.SHOT_PLANT;
     p.yaw = cmd.y;
-    p.act = C.ACT_NONE;
-    p.actT = 0;
     p.speed = 0;
     out.fired = true;
-    out.range = rangeOf(p.charge);
-    p.charge = 0;
-  } else if (cmd.h && p.cool <= 0 && p.seeds > 0) p.charge = Math.min(1, p.charge + dt / C.CHARGE_TIME);
-  else p.charge = 0;
+  }
 
   if (p.act) {
     p.actT -= dt;
@@ -104,21 +101,22 @@ export function stepBody(p, cmd, food, dt = C.DT) {
       p.act = C.ACT_NONE;
       p.actT = 0;
     }
-  } else if (cmd.a && p.grounded && p.plantT <= 0) {
+  } else if (cmd.a && p.grounded && p.plantT <= 0 && !p.aim) {
     // eating needs food in reach; anywhere else it is just a peck at the ground
     p.act = cmd.a === C.ACT_EAT && foodNear(p.x, p.z, food) ? C.ACT_EAT : C.ACT_PECK;
     p.actT = p.act === C.ACT_EAT ? C.EAT_TIME : C.PECK_TIME;
   }
 
-  const free = !p.act && p.plantT <= 0;
+  const free = !p.act && p.plantT <= 0, walk = free && cmd.m !== null && cmd.m !== undefined;
   let want = 0;
-  const walk = cmd.m !== null && cmd.m !== undefined;
-  // someone who stands and charges turns to where they aim
-  if (free && (walk || (p.charge > 0 && Number.isFinite(cmd.y)))) {
-    const d = angleDiff(p.yaw, walk ? cmd.m : cmd.y);
+  if (walk || p.aim) {
+    // birds go where they face, except behind a musket: that points where its owner looks
+    const d = angleDiff(p.yaw, p.aim ? cmd.y : cmd.m);
     const turn = C.TURN_RATE * dt;
     p.yaw += clamp(d, -turn, turn);
-    if (walk) want = (cmd.r ? C.RUN_SPEED : C.WALK_SPEED) * Math.max(0.2, Math.cos(d));
+    if (!p.aim) want = (cmd.r ? C.RUN_SPEED : C.WALK_SPEED) * Math.max(0.2, Math.cos(d));
+    else if (walk) want = C.AIM_SPEED;
+    else p.speed = 0;
   }
   const dv = C.ACCEL * dt;
   p.speed += clamp(want - p.speed, -dv, dv);
@@ -130,8 +128,9 @@ export function stepBody(p, cmd, food, dt = C.DT) {
     out.hopped = true;
   }
 
-  p.x += Math.sin(p.yaw) * p.speed * dt;
-  p.z += Math.cos(p.yaw) * p.speed * dt;
+  const way = p.aim && walk ? cmd.m : p.yaw;
+  p.x += Math.sin(way) * p.speed * dt;
+  p.z += Math.cos(way) * p.speed * dt;
   pushOut(p);
 
   const g = groundAt(p.x, p.z, p.y);
@@ -148,14 +147,14 @@ export function stepBody(p, cmd, food, dt = C.DT) {
   return out;
 }
 
-/** A player's bird passes for any other, until its laser charges or its disguise has just dropped. */
-export const isBare = (p) => !!p.owner && (p.charge > 0 || p.bare > 0);
-export const visibleLook = (p) => (isBare(p) ? p.look + C.LOOKS : p.look);
+/** Plumage and hat in one number. Nothing about it depends on whether a player is inside. */
+export const outfitOf = (p) => p.look + C.LOOKS * p.hat;
 
 /** What the other players get to see of a pigeon. */
 export function visibleState(p) {
   if (p.fly) return C.S_FLY;
   if (!p.grounded) return C.S_AIR;
+  if (p.aim || p.plantT > 0) return C.S_AIM;
   if (p.act === C.ACT_PECK) return C.S_PECK;
   if (p.act === C.ACT_EAT) return C.S_EAT;
   if (p.speed > (C.WALK_SPEED + C.RUN_SPEED) / 2) return C.S_RUN;
@@ -227,8 +226,8 @@ export function rayPigeon(ox, oy, oz, dx, dy, dz, px, py, pz) {
   return best;
 }
 
-/** How far a bolt can fly along a unit ray, up to len, before it touches a pigeon at (px, py, pz); Infinity for a miss. */
-export function touchPigeon([ox, oy, oz], [dx, dy, dz], len, [px, py, pz], thick = C.BOLT_RADIUS) {
+/** How far a musket ball can fly along a unit ray, up to len, before it touches a pigeon at (px, py, pz); Infinity for a miss. */
+export function touchPigeon([ox, oy, oz], [dx, dy, dz], len, [px, py, pz], thick = C.BALL_RADIUS) {
   let best = Infinity;
   for (const [h, r] of HIT_BALLS) {
     const fx = px - ox, fy = py + h - oy, fz = pz - oz;
@@ -281,14 +280,11 @@ export function underCrosshair(cam, birds) {
   return { at: [cam.x + cam.dx * t, cam.y + cam.dy * t, cam.z + cam.dz * t], bird };
 }
 
-/** Where the laser comes out: the open beak. */
-export const mouthOf = (x, y, z, yaw) => [x + Math.sin(yaw) * 0.45, y + 0.8, z + Math.cos(yaw) * 0.45];
+/** Where a shot starts: in the barrel, close enough to hit a bird right in front of it. */
+export const barrelOf = (x, y, z, yaw) => [x + Math.sin(yaw) * 0.45, y + 0.68, z + Math.cos(yaw) * 0.45];
 
 /** The unit vector from one point to another. */
 export function towards(a, b) {
   const d = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], len = Math.hypot(...d) || 1;
   return d.map((v) => v / len);
 }
-
-export const rangeOf = (charge) => C.RANGE_MIN + (C.RANGE_MAX - C.RANGE_MIN) * charge;
-export const chargeFor = (range) => clamp((range - C.RANGE_MIN) / (C.RANGE_MAX - C.RANGE_MIN), 0, 1);

@@ -28,16 +28,17 @@ export const AIR_JUMP_SPEED = 6.4;
 export const PECK_TIME = 0.55;
 export const EAT_TIME = 1.5;
 
-// --- the laser
-export const SHOT_COOLDOWN = 1;
-export const SHOT_PLANT = 0.4; // seconds a shooter stands still, breathing light
-export const RANGE_MIN = 6; // how far a quick tap reaches
-export const RANGE_MAX = 36; // and a full charge
-export const CHARGE_TIME = 1.5; // seconds of holding the button for a full charge
+// --- the musket: out only while its owner aims, for everyone to see
+export const AIM_SPEED = 1.2; // walking with it
+export const RELOAD_TIME = 4;
+export const SHOT_PLANT = 0.6; // seconds a shooter stands still, musket out, however quickly they put it away
+export const MUSKET_RANGE = 36;
+export const BANG_RADIUS = 10; // birds this close run from the noise
+export const BANG_TIME = 1.5; // for so many seconds
 // Metres per second. A walker 10 m away gets 1.1 m further meanwhile. Much faster than
 // this, and connection delays leave the target of an online shot no time to dodge.
-export const BOLT_SPEED = 20;
-export const BOLT_RADIUS = 0.1;
+export const BALL_SPEED = 20;
+export const BALL_RADIUS = 0.1;
 export const AIM_RANGE = 60; // how far away the crosshair can be on something
 export const START_SEEDS = 3;
 export const MAX_SEEDS = 6;
@@ -47,17 +48,24 @@ export const MAX_REWIND_TICKS = 12; // the most connection delay that a shooter 
 export const PLAYER_KILL_POINTS = 100;
 export const NPC_KILL_POINTS = -50;
 export const MISSION_POINTS = 100; // for a secret mission, as much as for a player
+export const LATE_POINTS = -50; // for one that was not done in time
 export const SPOOK_TIME = 7; // seconds the flock flees from someone who shot an NPC
 export const SPOOK_RADIUS = 13;
 
 // --- secret missions, see missions.js
+export const MISSION_TIME = 40; // seconds to do one: hiding for the whole match does not pay
 export const MISSION_PAUSE = 8; // seconds from one to the next
-export const BUG_PECKS = 3; // pecks beside something, within
-export const BUG_REACH = 1.3;
-export const WATCH_TIME = 5; // seconds of sitting still on something
-export const TAIL_TIME = 8; // seconds near one bird, within
-export const TAIL_REACH = 2.6;
-export const BARE_TIME = 1.4; // seconds that everyone sees the robot after a mission is done, or a shot
+export const HOPS = 6; // on a red X, within
+export const X_REACH = 1.2;
+export const LAPS = 2; // around a satellite dish, within
+export const LAP_REACH = 3;
+export const STARE_TIME = 6; // seconds of standing still, without a break, at a fuse box, within
+export const FUSE_REACH = 1.2;
+export const TOOL_REACH = 1.1; // from the side of a toolbox
+// From one toolbox to the other: this much slower than running there in a straight line, and a moment
+// to turn around. Walking takes twice as long as running, so there is no way to stroll.
+export const DASH_SLACK = 1.45;
+export const DASH_TURN = 1.2;
 
 // --- the flock and its food
 export const NPC_COUNT = 36;
@@ -84,8 +92,11 @@ export const S_PECK = 3;
 export const S_EAT = 4;
 export const S_AIR = 5;
 export const S_FLY = 6;
+export const S_AIM = 7; // musket out
 
-export const LOOKS = 7; // plumage variants; look + LOOKS is the robot in that plumage, which shows only now and then
+export const LOOKS = 7; // plumage variants
+// Everybody wears one: a bare head would stand out. The shapes are in src/hats.js, in the same order.
+export const HATS = ['Top hat', 'Party hat', 'Cowboy hat', 'Bobble hat', 'Cap', 'Crown', 'Chef\u2019s hat', 'Viking helmet', 'Tinfoil hat'];
 
 // --- hosting from a browser
 // Where the host's and a friend's browser find each other before they connect

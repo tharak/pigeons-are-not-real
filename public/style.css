@@ -38,6 +38,15 @@ button.main:hover { background: #ff7a61; }
 #code { text-transform: uppercase; }
 .row { display: flex; gap: 10px; align-items: center; }
 .grow, .row input { flex: 1; }
+#hats { border: 0; margin: 0; padding: 0; }
+#hats legend { padding: 0; font-weight: 500; }
+#hats div { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; margin-top: 6px; }
+#hats label { position: relative; height: 56px; border-radius: 8px; background: #fff; box-shadow: inset 0 0 0 2px #241b3633; cursor: pointer; display: grid; place-items: center; overflow: hidden; }
+#hats label:has(:checked) { box-shadow: inset 0 0 0 3px var(--coral); }
+#hats label:has(:focus-visible) { outline: 3px solid #241b36; }
+#hats input { position: absolute; inset: 0; width: 100%; min-height: 0; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
+#hats img { width: 54px; height: 54px; pointer-events: none; }
+#hats span { font: 400 26px/1 var(--display); pointer-events: none; }
 #onlineForm { display: grid; gap: 10px; border-top: 2px solid #241b3622; padding-top: 14px; }
 #onlineForm h2 { font-size: 20px; }
 #onlineForm .row label { font-weight: 500; }
@@ -72,13 +81,16 @@ button.main:hover { background: #ff7a61; }
 #feed { top: 66px; right: 16px; margin: 0; padding: 0; list-style: none; text-align: right; font-size: 15px; }
 #feed li { padding: 2px 10px; border-radius: 4px; }
 #feed .you { background: #241b36a6; }
-#cross { left: 50%; top: 50%; width: 26px; height: 26px; margin: -13px; border-radius: 50%; border: 2px solid #fffd; box-shadow: 0 0 0 1px #241b3666, inset 0 0 0 1px #241b3666; transition: transform .12s; }
-#cross::after { content: ""; position: absolute; inset: 9px; border-radius: 50%; background: var(--coral); }
-#cross::before { content: ""; position: absolute; inset: -9px; border-radius: 50%; background: conic-gradient(#7fe0ff calc(var(--charge, 0) * 360deg), transparent 0); mask: radial-gradient(closest-side, transparent 80%, #000 82%); -webkit-mask: radial-gradient(closest-side, transparent 80%, #000 82%); }
-#cross.reach { border-color: #7fe0ff; box-shadow: 0 0 10px #7fe0ff, inset 0 0 0 1px #241b3666; }
-#cross.reach::after { background: #7fe0ff; }
-#cross.cool { transform: scale(1.5); opacity: .55; }
-#cross.empty::after { background: none; }
+#cross { left: 50%; top: 50%; width: 26px; height: 26px; margin: -13px; border-radius: 50%; border: 2px solid transparent; }
+#cross.aim { border-color: #fffd; box-shadow: 0 0 0 1px #241b3666, inset 0 0 0 1px #241b3666; }
+#cross::after { content: ""; position: absolute; inset: 9px; border-radius: 50%; background: #fffb; box-shadow: 0 0 0 1px #241b3699; }
+#cross.aim::after { background: var(--coral); }
+/* reloading */
+#cross::before { content: ""; position: absolute; inset: -9px; border-radius: 50%; display: none; background: conic-gradient(#ffe08a calc(var(--load, 0) * 360deg), #241b3666 0); mask: radial-gradient(closest-side, transparent 80%, #000 82%); -webkit-mask: radial-gradient(closest-side, transparent 80%, #000 82%); }
+#cross.cool::before { display: block; }
+#cross.reach { border-color: #ffc24a; box-shadow: 0 0 10px #ffc24a, inset 0 0 0 1px #241b3666; }
+#cross.reach::after { background: #ffc24a; }
+#cross.aim.empty::after { background: none; }
 #pops { left: 0; right: 0; top: 30%; text-align: center; }
 .pop { animation: rise 1.8s ease-out forwards; }
 .pop b { display: block; font: 400 46px/1 var(--display); }
@@ -120,7 +132,10 @@ button.main:hover { background: #ff7a61; }
 #stick div { width: 54px; height: 54px; border-radius: 50%; background: #fff1dacc; }
 #thumbs button { border-radius: 50%; width: 62px; height: 62px; padding: 0; font-size: 14px; background: #241b3699; border: 2px solid #fff1da66; }
 #thumbs button[aria-pressed=true] { background: #1f7d6bdd; }
-#thumbs [data-do=fire] { right: 24px; bottom: 34px; width: 88px; height: 88px; font-size: 16px; background: var(--coral); color: #2a0d08; }
+#thumbs [data-do=fire], #thumbs [data-do=aim] { right: 24px; bottom: 34px; width: 88px; height: 88px; font-size: 16px; background: var(--coral); color: #2a0d08; }
+/* with the musket out, Fire takes the place of Aim, and Lower that of Peck */
+#thumbs:not(.aiming) [data-do=fire], #thumbs.aiming [data-do=peck] { display: none; }
+#thumbs.aiming [data-do=aim] { right: 46px; bottom: 136px; width: 62px; height: 62px; font-size: 14px; background: #241b3699; color: inherit; }
 #thumbs [data-do=hop] { right: 124px; bottom: 26px; }
 #thumbs [data-do=coo] { right: 116px; bottom: 100px; }
 #thumbs [data-do=peck] { right: 46px; bottom: 136px; }
@@ -146,13 +161,16 @@ button.main:hover { background: #ff7a61; }
   #menu { padding: 16px 20px; grid-template-columns: minmax(0, 1fr) 320px; }
   #menu h1 { font-size: 54px; }
 }
-@media (prefers-reduced-motion: reduce) { .pop { animation-name: none; } #cross { transition: none; } }
+@media (prefers-reduced-motion: reduce) { .pop { animation-name: none; } }
 
 /* the secret mission */
 #mission { left: 16px; bottom: 20px; width: min(300px, 40vw); display: flex; gap: 12px; align-items: center; background: #241b36d9; border-radius: 8px; padding: 12px 14px 16px; overflow: hidden; }
 #mission[hidden] { display: none; }
 #mission b { display: block; line-height: 1.25; }
+#mission div { flex: 1; }
 #mission div span { color: #ffe08a; font-variant-numeric: tabular-nums; }
+#missionT { flex: none; font: 400 20px/1 var(--display); font-variant-numeric: tabular-nums; }
+#missionT.late { color: #ffb09f; }
 #missionWay { flex: none; font: 700 26px/1 Barlow, sans-serif; color: #ffe08a; }
 #missionWay[hidden] { display: none; }
 #missionBar { position: absolute; left: 0; bottom: 0; width: 100%; height: 5px; background: #ffe08a; transform-origin: left; transform: scaleX(0); }

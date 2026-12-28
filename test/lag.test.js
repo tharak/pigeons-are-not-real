@@ -39,12 +39,12 @@ function shootAcross(oneWay, jitter = 0) {
     line.advance(C.DT);
     room.receive('b', { t: 'cmd', s: now, m: now % 60 < 30 ? 0 : Math.PI, r: 1 }); // back and forth
     if (snap && me.body) {
-      const cmd = { m: now < 40 ? 0.4 : null, r: false, j: false, a: 0, h: now < 50, f: now === 50, y: 0, p: 0 };
+      const cmd = { m: now < 40 ? 0.4 : null, r: false, j: false, a: 0, h: now > 40, f: now === 50, y: 0, p: 0 };
       if (cmd.f) {
         let seen;
         line.each((id, look, x, y, z) => { if (id === b.pigeon.id) seen = { x, z }; });
         gap = dist2d(seen.x, seen.z, b.pigeon.x, b.pigeon.z);
-        seen.z -= C.RUN_SPEED * dist2d(me.body.x, me.body.z, seen.x, seen.z) / C.BOLT_SPEED;
+        seen.z -= C.RUN_SPEED * dist2d(me.body.x, me.body.z, seen.x, seen.z) / C.BALL_SPEED;
         for (let i = 0; i < 30; i++) {
           const cam = cameraFor(me.body.x, me.body.y, me.body.z, cmd.y, cmd.p);
           cmd.y = yawTo(cam.x, cam.z, seen.x, seen.z);

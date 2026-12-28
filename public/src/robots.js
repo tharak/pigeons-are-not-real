@@ -1,17 +1,15 @@
-// The parts of a robot pigeon, which is what a player's bird looks like. It has
-// the size and the paint of an ordinary one (`k`, see LOOKS in birds.js), over
-// flat steel panels, with camera eyes, an antenna and piston legs. The plates on
-// its back light up from the tail forward as the laser charges.
+// The parts of a robot pigeon, which is what turns out to be in a player's bird once it
+// is shot. It has the size and the paint of an ordinary one (`k`, see LOOKS in birds.js),
+// over flat steel panels, with camera eyes, an antenna and piston legs.
 import * as THREE from 'three';
 import { ball, merge, mix, part } from './geo.js';
 
-const STEEL = 0xa8c0dc, DARK = 0x323a49, JOINT = 0x66758a, RED = 0xff2a1c, BLUE = 0x66d9ff;
+const STEEL = 0xa8c0dc, DARK = 0x323a49, JOINT = 0x66758a, RED = 0xff2a1c;
 const panel = (h) => ball(9, h).rotateX(Math.PI / 2); // few faces, so that they show
 
 // where the plates sit on the back: height, distance forward, size
-export const PLATES = [[0.04, -0.31, 0.65], [0.115, -0.21, 0.9], [0.165, -0.1, 1.15], [0.195, 0.01, 1.05], [0.225, 0.12, 0.75]];
+const PLATES = [[0.04, -0.31, 0.65], [0.115, -0.21, 0.9], [0.165, -0.1, 1.15], [0.195, 0.01, 1.05], [0.225, 0.12, 0.75]];
 const plate = (color) => part(new THREE.ConeGeometry(0.062, 0.17, 4), { at: [0, 0.055, -0.02], rot: [-0.4, 0, 0], scale: [0.32, 1, 1], color });
-export const litPlate = () => plate(BLUE);
 
 export function robotBody(k) {
   const tilt = [-0.22, 0, 0];
@@ -54,6 +52,8 @@ export function robotHead(k) {
     part(ball(8, 6), { at: [0, 0.28, 0.045], scale: [0.1, 0.1, 0.12], color: (v) => (v.y > 0.3 ? mix(k.head, STEEL, 0.3) : STEEL) }),
     part(new THREE.ConeGeometry(0.034, 0.14, 4), { at: [0, 0.262, 0.2], rot: [Math.PI / 2 + 0.16, 0, 0], scale: [1, 1, 0.8], color: DARK }),
     socket(1), socket(-1),
+    ...[1, -1].map((s) => part(ball(8, 6), { at: [s * 0.1, 0.29, 0.078], scale: [0.026, 0.038, 0.038], color: RED })),
+    part(new THREE.ConeGeometry(0.026, 0.11, 4), { at: [0, 0.212, 0.17], rot: [Math.PI / 2 + 0.55, 0, 0], scale: [1, 1, 0.6], color: DARK }), // the beak hangs open
     part(new THREE.CylinderGeometry(0.02, 0.028, 0.03, 8), { at: [0, 0.38, 0.0], color: DARK }),
     part(new THREE.CylinderGeometry(0.007, 0.009, 0.17, 5), { at: [0, 0.46, -0.012], rot: [-0.14, 0, 0], color: JOINT }),
   ]);
@@ -68,17 +68,3 @@ export const robotLeg = () => merge([
   })),
   part(new THREE.BoxGeometry(0.028, 0.02, 0.07), { at: [0, -0.23, -0.04], color: DARK }),
 ]);
-
-// What follows shines by itself, except for the jaw.
-export const robotEyes = () => merge([1, -1].flatMap((s) => [
-  part(ball(8, 6), { at: [s * 0.1, 0.29, 0.078], scale: [0.026, 0.038, 0.038], color: RED }),
-  part(ball(6, 5), { at: [s * 0.119, 0.301, 0.088], scale: 0.011, color: 0xffd9d0 }),
-]));
-
-export const robotBeacon = () => part(ball(8, 6), { scale: 0.036, color: RED }); // at the antenna's tip
-export const beaconHalo = () => part(ball(10, 8), { scale: 0.1, color: RED });
-
-/** The lower half of the beak, hinged at its origin. */
-export const robotJaw = () => part(new THREE.ConeGeometry(0.026, 0.11, 4), { at: [0, -0.006, 0.05], rot: [Math.PI / 2, 0, 0], scale: [1, 1, 0.6], color: DARK });
-export const mouthGlow = () => part(ball(10, 8), { scale: 0.05, color: 0xe6fbff });
-export const mouthHalo = () => part(ball(10, 8), { scale: 0.13, color: BLUE });

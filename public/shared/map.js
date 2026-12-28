@@ -45,6 +45,25 @@ export const SOLIDS = [
   box('planter', 19, 17.6, 9, 1.8, 0.6),
   box('planter', -21.5, 17.6, 7, 1.8, 0.6),
   box('cooler', -9.6, -16.4, 1.7, 1.2, 0.6),
+
+  // where secret missions take players
+  cyl('dish', -21.5, 11.5, 0.45, 1.5),
+  cyl('dish', 3, -9, 0.45, 1.5),
+  cyl('dish', 19, 1.6, 0.45, 1.5),
+  box('toolbox', -26, -4.5, 0.6, 1.1, 0.5),
+  box('toolbox', 26, -17.8, 1.1, 0.6, 0.5),
+  box('toolbox', 26.4, 14.5, 0.6, 1.1, 0.5),
+  box('toolbox', -8, 18, 1.1, 0.6, 0.5),
+];
+
+/** Painted on the floor. */
+export const CROSSES = [{ x: -19, z: 0.5 }, { x: 1, z: 10.5 }, { x: 20, z: 12.5 }];
+/** On walls, facing `yaw`. */
+export const FUSES = [
+  { x: -15, z: -9.8, yaw: Math.PI / 2 }, // the hut
+  { x: -13.2, z: 14, yaw: -Math.PI / 2 }, // a chimney
+  { x: 8.5, z: -15, yaw: Math.PI / 2 }, // an air conditioner
+  { x: ROOF_X, z: 1.5, yaw: -Math.PI / 2 },
 ];
 
 export const PERCHES = SOLIDS.filter((s) => s.type === 'box' && s.y0 === 0 && s.y1 <= 0.65);

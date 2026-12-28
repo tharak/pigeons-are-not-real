@@ -1,48 +1,67 @@
-// What a robot pigeon is really here for. Each player has one secret mission at a time. It is done with the same
-// things any pigeon does, so carrying it out gives nobody away. Finishing it does: for a moment the disguise drops.
+// What a robot pigeon is really here for. Each player has one secret mission at a time, at one of a few places
+// that everybody can see. All of them take something that ordinary pigeons hardly ever do, and there is not
+// much time: whoever has a mission has to act suspiciously, and whoever keeps an eye on those places sees it.
 import * as C from './config.js';
-import { PERCHES, SOLIDS } from './map.js';
-import { dist2d } from './math.js';
+import { CROSSES, FUSES, SOLIDS } from './map.js';
+import { angleDiff, dist2d, yawTo } from './math.js';
 
-const BUGS = SOLIDS.filter((s) => ['vent', 'ac', 'chimney'].includes(s.kind));
-const PLACES = PERCHES.filter((s) => ['skylight', 'duct', 'pallet', 'planter'].includes(s.kind));
-export const PLACE_NAMES = { vent: 'vent', ac: 'air conditioner', chimney: 'chimney', skylight: 'skylight', duct: 'duct', pallet: 'pallet', planter: 'planter' };
+const PLACES = {
+  hop: CROSSES, // hop on a red X
+  lap: SOLIDS.filter((s) => s.kind === 'dish'), // walk in circles around it
+  stare: FUSES, // stand still in front of one
+  dash: SOLIDS.filter((s) => s.kind === 'toolbox'), // run from one to another
+};
+const NEED = { hop: C.HOPS, lap: C.LAPS, stare: C.STARE_TIME, dash: 2 };
+const TURN = Math.PI * 2;
 
-/** From a point to the outside of a solid. */
-const gapTo = (p, s) => (s.type === 'cyl' ? Math.max(0, dist2d(p.x, p.z, s.x, s.z) - s.r)
-  : Math.hypot(Math.max(0, Math.abs(p.x - s.x) - s.hw), Math.max(0, Math.abs(p.z - s.z) - s.hd)));
-const onTop = (p, s) => p.grounded && Math.abs(p.y - s.y1) < 0.1 && Math.abs(p.x - s.x) < s.hw + 0.1 && Math.abs(p.z - s.z) < s.hd + 0.1;
+/** From a point to the outside of a box. */
+const gapTo = (p, s) => Math.hypot(Math.max(0, Math.abs(p.x - s.x) - s.hw), Math.max(0, Math.abs(p.z - s.z) - s.hd));
+const near = (p, s, reach) => dist2d(p.x, p.z, s.x, s.z) < reach;
 
 /** A new mission for the bird p, other than the last kind and not where it already stands. */
 export function newMission(p, g, last = '') {
-  const r = g.rng, kinds = ['bug', 'watch', 'tail'].filter((k) => k !== last), kind = kinds[Math.floor(r() * kinds.length)];
-  const pick = (l) => l[Math.floor(r() * l.length)];
-  if (kind === 'tail') {
-    const birds = g.pigeonList.filter((o) => !o.owner && !o.fly && o !== p);
-    if (birds.length) { const o = pick(birds); return { kind, bird: o.id, x: o.x, z: o.z, have: 0, need: C.TAIL_TIME }; }
-  }
-  const from = kind === 'watch' ? PLACES : BUGS, far = from.filter((s) => dist2d(p.x, p.z, s.x, s.z) > 7), s = pick(far.length ? far : from);
-  return { kind: kind === 'watch' ? 'watch' : 'bug', place: s, x: s.x, z: s.z, have: 0, need: kind === 'watch' ? C.WATCH_TIME : C.BUG_PECKS };
+  const pick = (l) => l[Math.floor(g.rng() * l.length)];
+  const kind = pick(Object.keys(PLACES).filter((k) => k !== last)), all = PLACES[kind];
+  const place = pick(all.filter((s) => !near(p, s, 7)));
+  const m = { kind, place, have: 0, need: NEED[kind], t: C.MISSION_TIME };
+  if (kind === 'dash') { m.from = place; m.to = pick(all.filter((s) => s !== place)); }
+  return m;
 }
 
 /** Whether p stands where the mission can be carried out. */
-export function inPlace(m, p, g) {
-  if (m.kind === 'bug') return p.grounded && gapTo(p, m.place) < C.BUG_REACH;
-  if (m.kind === 'watch') return onTop(p, m.place);
-  const o = g.pigeons.get(m.bird);
-  return !!o && dist2d(p.x, p.z, o.x, o.z) < C.TAIL_REACH;
+export function inPlace(m, p) {
+  if (m.kind === 'hop') return near(p, m.place, C.X_REACH);
+  if (m.kind === 'lap') return near(p, m.place, C.LAP_REACH);
+  if (m.kind === 'stare') return p.grounded && near(p, m.place, C.FUSE_REACH);
+  return gapTo(p, m.place) < C.TOOL_REACH;
 }
 
-/** One tick of it. pecked: the bird has just finished a peck. Returns 'done', 'gone' when it can no longer be done, or null. */
-export function carryOut(m, p, g, pecked) {
-  if (m.kind === 'tail') {
-    const o = g.pigeons.get(m.bird);
-    if (!o || o.owner) return 'gone';
-    m.x = o.x; m.z = o.z;
-  }
-  if (inPlace(m, p, g)) {
-    if (m.kind === 'bug') m.have += pecked ? 1 : 0;
-    else if (m.kind === 'tail' || p.speed < 0.2) m.have += C.DT;
-  }
-  return m.have >= m.need - 1e-6 ? 'done' : null;
+export const dashTime = (a, b) => C.DASH_TURN + (dist2d(a.x, a.z, b.x, b.z) / C.RUN_SPEED) * C.DASH_SLACK;
+
+/** One tick of it. hopped: the bird has just left the ground, or hopped again in the air. Returns 'done', 'late' or null. */
+export function carryOut(m, p, hopped) {
+  const here = inPlace(m, p);
+  if (m.kind === 'hop') m.have += here && hopped ? 1 : 0;
+  else if (m.kind === 'stare') m.have = here && !p.act && p.speed < 0.2 ? m.have + C.DT : 0;
+  else if (m.kind === 'lap') m.have = here ? Math.abs(p.round) / TURN : 0;
+  else if (!m.have) {
+    if (here) Object.assign(m, { have: 1, place: m.to, run: dashTime(m.from, m.to) });
+  } else if (here) m.have = 2;
+  else if ((m.run -= C.DT) <= 0) Object.assign(m, { have: 0, place: m.from }); // too slow: fetch another
+  if (m.have >= m.need - 1e-6) return 'done';
+  return (m.t -= C.DT) <= 0 ? 'late' : null;
 }
+
+/** Each tick, for each bird: how far it has gone round the dish beside it, in radians. Turning back undoes it. */
+export function circle(p) {
+  const s = PLACES.lap.find((q) => near(p, q, C.LAP_REACH));
+  if (!s) { p.round = 0; p.roundAt = null; return; }
+  const at = yawTo(s.x, s.z, p.x, p.z);
+  if (p.roundAt !== null) p.round += angleDiff(p.roundAt, at);
+  p.roundAt = at;
+}
+
+/** Whether what this bird is doing looks like a mission, to someone who knows where those take place. */
+export const looksBusy = (p) => p.hops > 2.5
+  || (p.stillT > 3 && FUSES.some((s) => near(p, s, C.FUSE_REACH)))
+  || Math.abs(p.round) > TURN * 0.7;

@@ -90,7 +90,7 @@ export function startServer({ port = 3000, host, maxRooms = 100, heartbeat = 200
     room.join(id, q.get('name'), (msg) => {
       // someone on a stalled connection skips snapshots instead of piling them up
       if (ws.readyState === ws.OPEN && ws.bufferedAmount < 256 * 1024) ws.send(JSON.stringify(msg));
-    });
+    }, q.get('hat'));
     ws.on('message', (data) => {
       try { room.receive(id, JSON.parse(data)); } catch { /* not a command */ }
     });

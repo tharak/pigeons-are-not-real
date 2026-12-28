@@ -5,7 +5,7 @@ import { PITCH_MAX, PITCH_MIN } from '../shared/physics.js';
 
 const KEYS = {
   KeyW: 'up', ArrowUp: 'up', KeyS: 'down', ArrowDown: 'down', KeyA: 'left', ArrowLeft: 'left', KeyD: 'right', ArrowRight: 'right',
-  ShiftLeft: 'run', ShiftRight: 'run', Space: 'hop', KeyE: 'peck', KeyQ: 'coo',
+  ShiftLeft: 'run', ShiftRight: 'run', Space: 'hop', KeyE: 'peck', KeyQ: 'coo', KeyF: 'aim',
 };
 
 export class Input {
@@ -20,7 +20,7 @@ export class Input {
     this.once = {};
     this.stick = { x: 0, y: 0 };
     this.run = false;
-    this.charging = false; // the fire button is down; letting go shoots
+    this.up = false; // the musket, on a touch screen
     this.onPause = onPause;
     this.touch = matchMedia('(pointer: coarse)').matches;
 
@@ -34,7 +34,7 @@ export class Input {
       if (!e.repeat) { this.held[k] = true; this.once[k] = true; }
     });
     addEventListener('keyup', (e) => { if (KEYS[e.code]) this.held[KEYS[e.code]] = false; });
-    addEventListener('blur', () => { this.held = {}; this.charging = false; });
+    addEventListener('blur', () => { this.held = {}; });
 
     document.addEventListener('pointerlockchange', () => {
       const was = this.locked;
@@ -47,31 +47,40 @@ export class Input {
     canvas.addEventListener('contextmenu', (e) => e.preventDefault());
     canvas.addEventListener('mousedown', (e) => {
       if (!this.active || this.touch) return;
-      if (e.button === 2) { this.once.peck = true; return; }
+      if (e.button === 2) { this.held.aim = true; return; }
       if (e.button !== 0) return;
       if (!this.locked && !this.noLock) { this.lock(); return; }
-      this.charging = true;
-      if (!this.locked) drag = { moved: 0 };
+      if (this.locked || this.held.aim) this.fire();
+      else drag = { moved: 0 }; // a click shoots, dragging looks around
     });
     addEventListener('mousemove', (e) => {
       if (!this.active) return;
       if (this.locked) this.look(e.movementX, e.movementY, 0.0023);
-      else if (drag) {
-        drag.moved += Math.abs(e.movementX) + Math.abs(e.movementY);
-        if (drag.moved >= 5) this.charging = false; // looking around, not shooting
+      else if (drag || this.held.aim) {
+        if (drag) drag.moved += Math.abs(e.movementX) + Math.abs(e.movementY);
         this.look(e.movementX, e.movementY, 0.005);
       }
     });
     addEventListener('mouseup', (e) => {
+      if (e.button === 2) this.held.aim = false;
       if (e.button !== 0) return;
-      if (this.charging) this.fire();
+      if (this.active && drag?.moved < 5) this.fire();
       drag = null;
     });
     this.thumbs();
   }
 
   /** The shot goes where the crosshair was at that moment, not where it is a tick later. */
-  fire() { this.charging = false; this.once.fire = { yaw: this.yaw, pitch: this.pitch }; }
+  fire() { this.once.fire = { yaw: this.yaw, pitch: this.pitch }; }
+
+  /** Touch: one tap takes the musket out, another puts it away. */
+  raise(up) {
+    this.up = up;
+    document.getElementById('thumbs').classList.toggle('aiming', up);
+    const b = document.querySelector('#thumbs [data-do=aim]');
+    b.setAttribute('aria-pressed', up);
+    b.textContent = up ? 'Lower' : 'Aim';
+  }
 
   look(dx, dy, k) {
     this.yaw -= dx * k;
@@ -90,7 +99,7 @@ export class Input {
 
   stop() {
     this.active = false;
-    this.charging = false;
+    this.raise(false);
     this.held = {};
     this.once = {};
     this.stick = { x: 0, y: 0 };
@@ -122,10 +131,11 @@ export class Input {
         if (b.dataset.do === 'run') {
           this.run = !this.run;
           b.setAttribute('aria-pressed', this.run);
-        } else if (b.dataset.do === 'fire') {
-          this.charging = true;
+        } else if (b.dataset.do === 'aim') this.raise(!this.up);
+        else if (b.dataset.do === 'fire') {
+          this.fire();
           b.setPointerCapture(e.pointerId);
-          look = { id: e.pointerId, x: e.clientX, y: e.clientY }; // the same thumb can aim meanwhile
+          look = { id: e.pointerId, x: e.clientX, y: e.clientY }; // the same thumb can aim the next one
         } else this.once[b.dataset.do] = true;
       });
     }
@@ -143,8 +153,6 @@ export class Input {
       t.addEventListener('pointerup', end);
       t.addEventListener('pointercancel', end);
     }
-    trigger.addEventListener('pointerup', () => { if (this.charging) this.fire(); });
-    trigger.addEventListener('pointercancel', () => { this.charging = false; });
   }
 
   /** One tick's command. Key presses are used up; held keys are not. */
@@ -158,7 +166,7 @@ export class Input {
       j: !!o.hop,
       a: o.peck || h.peck ? ACT_EAT : 0, // which is a plain peck where there are no crumbs
       c: !!o.coo,
-      h: this.charging,
+      h: !!h.aim || this.up,
       f: !!o.fire, y: o.fire ? o.fire.yaw : this.yaw, p: o.fire ? o.fire.pitch : this.pitch,
     };
     this.once = {};

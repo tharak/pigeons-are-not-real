@@ -1,8 +1,8 @@
 # Pigeons Are Not Real
 
-A third-person shooter for the browser where every player is a robot pigeon, disguised among the
-ordinary ones on a city rooftop. Carry out secret missions while you act like a pigeon, spot the others at
-theirs, and shoot them. Shoot an innocent bird
+A third-person shooter for the browser where every player is a robot pigeon that looks like all the
+ordinary ones on a city rooftop. Secret missions make you do what no pigeon would, so be quick about yours,
+spot the others at theirs, and shoot them with your musket. Shoot an innocent bird
 and you lose points, and the flock runs from you for a few seconds, which shows everyone where you are.
 
 **Play: https://tharak.github.io/pigeons-are-not-real/**
@@ -53,8 +53,9 @@ has the host's advantages. `MAX_ROOMS` limits the number of matches at once (100
 |---|---|---|
 | Walk / run | WASD / hold Shift | left thumb / Run |
 | Look | mouse | right thumb |
-| Laser | hold left click to charge, let go to fire | hold Laser, let go |
-| Peck, or eat where there are crumbs (gains a seed) | E or right click | Peck |
+| Take out the musket and aim | hold right click, or F | Aim, and Lower to put it away |
+| Fire | left click while aiming | Fire |
+| Peck, or eat where there are crumbs (gains a seed) | E | Peck |
 | Coo-coo: every pigeon on the roof answers | Q | Coo |
 | Hop, and again in the air to clear a shot | Space, twice | Hop, twice |
 
@@ -63,31 +64,39 @@ has the host's advantages. `MAX_ROOMS` limits the number of matches at once (100
 | | |
 |---|---|
 | Shoot a player | +100 |
-| Finish a secret mission | +100, and for 1.4 s everyone sees that you are a robot |
+| Finish a secret mission | +100 |
+| Run out of time for one | −50 |
 | Shoot an NPC | −50, and NPCs near you flee for 7 s |
-| Laser range | 6 m for a quick tap, up to 36 m after holding for 1.5 s |
-| Laser speed | 20 m/s: aim ahead of birds on the move, and dodge what comes at you |
+| Musket | out only while you aim, and for 0.6 s after a shot, for everyone to see |
+| Reloading | 4 s after each shot |
+| Noise and smoke | birds within 10 m run from the bang for 1.5 s, and a cloud hangs over the place |
+| Range and speed | 36 m at 20 m/s: aim ahead of birds on the move, and dodge what comes at you |
 | Double hop | 1.7 m high; shots aimed at you on the ground pass below |
-| Seeds (its fuel) | one per shot; start with 3, hold 6, eat crumbs for more |
+| Seeds (what it fires) | one per shot; start with 3, hold 6, eat crumbs for more |
 | Match | 4 minutes, highest score wins |
 | Respawn | after 3.5 s you take over an NPC already on the roof |
 
-Players' birds are robots, but they look like any other pigeon. The disguise drops while the laser
-charges, for a moment after a shot, and for a moment when a mission is done. Then everyone sees steel panels,
-red camera eyes and an antenna, and hears a beep. The rest of the time only behaviour gives a player away.
-While you charge, a faint line shows the path your shot would take; only you see it.
+Players' birds look exactly like the others. Only a musket or odd behaviour gives a player away, and a
+player who is shot turns out to be a robot. While you aim you face where you look and walk slowly, and a
+faint line shows the path your shot would take; only you see it.
 
-Each player has one secret mission at a time, which nobody else is told about:
+Every pigeon wears a hat. Choose yours in the menu: you take over birds that already wear it, and at least a few
+others always do. NPCs wear any of the nine. If you always play in the same hat, your friends will know which birds
+to watch; **Any hat** gives you a different one each time.
+
+Each player has one secret mission at a time, at one of a few places that everyone can see on the roof. A
+yellow ring and an arrow show you yours; nobody else is told about it:
 
 | | |
 |---|---|
-| Bug something | peck 3 times beside a certain vent, chimney or air conditioner |
-| Keep watch | sit still for 5 s on a certain skylight, duct, pallet or planter |
-| Follow a bird | stay close to a certain pigeon for 8 s |
+| Red X (3 on the floor) | hop on it 6 times |
+| Satellite dish (3) | walk 2 circles around it |
+| Fuse box (4 on walls) | stand still in front of it for 6 s, without a break |
+| Blue toolboxes (4) | fetch a memory stick at one and run it to another before it wipes itself; walking is too slow |
 
-Ordinary pigeons peck, perch and tag along too, so any of it can be done without standing out. The next
-mission comes 8 s after the last. Computer opponents carry them out as well, and hunt by what they see:
-dropped disguises, shots, a fleeing flock, and birds that run or never stop walking.
+Ordinary pigeons hardly ever do any of that, so someone who watches those places will find you. There are
+40 s for each mission, and the next one comes 8 s after it. Computer opponents carry them out as well, and hunt
+by what they see: muskets, a fleeing flock, birds that run or never stop walking, and birds at work on a mission.
 
 NPCs walk, run, peck, eat and hop at the same speeds as players, but never shoot. All the numbers are
 in `public/shared/config.js`.
@@ -114,5 +123,5 @@ One copy of the game decides everything, in the host's browser or on the server.
 presses and get back positions 15 times a second. Your own bird is predicted locally, and a shot starts
 out among the birds as you saw them when you fired, so a normal connection delay does not spoil your
 aim. After that moment of catching up it flies in the present, where others can dodge it.
-Snapshots mark a bird as a robot only while its disguise is down, and never say whose it is. Your mission
+Snapshots never say which birds are players: a musket shows, but not whose it is. Your mission
 is sent to you alone.

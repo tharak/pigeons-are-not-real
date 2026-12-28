@@ -5,7 +5,7 @@ import * as C from './config.js';
 import { Game } from './game.js';
 import { clamp } from './math.js';
 import { inPlace } from './missions.js';
-import { BODY_KEYS, PITCH_MAX, PITCH_MIN, visibleLook, visibleState } from './physics.js';
+import { BODY_KEYS, PITCH_MAX, PITCH_MIN, outfitOf, visibleState } from './physics.js';
 
 const BOT_NAMES = ['Gertrude', 'Sir Coos', 'Crumbsworth', 'Beaky', 'Lord Flap', 'Dovetail', 'Pidge'];
 const round = (v) => Math.round(v * 100) / 100;
@@ -13,6 +13,8 @@ const finite = (v) => typeof v === 'number' && Number.isFinite(v);
 
 export const cleanName = (s) =>
   String(s ?? '').replace(/[^\p{L}\p{M}\p{N}\p{P}\p{Zs}\p{S}]/gu, '').replace(/\s+/g, ' ').trim().slice(0, 16) || 'Pigeon';
+
+const cleanHat = (h) => { const n = parseInt(h, 10); return n >= 0 && n < C.HATS.length ? n : -1; };
 
 export class Room {
   constructor({ bots = 0, minPlayers = 2, seed, npcs } = {}) {
@@ -27,9 +29,10 @@ export class Room {
 
   get full() { return this.game.players.size >= C.MAX_PLAYERS; }
 
-  join(id, name, send) {
+  /** hat: an index into HATS, or anything else for any hat. */
+  join(id, name, send, hat) {
     this.clients.set(id, { send, queue: [], budget: 6, ack: 0, events: [], viewTick: 0 });
-    this.game.addPlayer(id, this.freeName(cleanName(name)));
+    this.game.addPlayer(id, this.freeName(cleanName(name)), { hat: cleanHat(hat) });
     send({ t: 'hello', you: id });
   }
 
@@ -56,8 +59,8 @@ export class Room {
         r: msg.r === 1,
         j: msg.j === 1,
         a: msg.a === C.ACT_PECK || msg.a === C.ACT_EAT ? msg.a : 0,
-        h: msg.h === 1,
         c: msg.c === 1,
+        h: msg.h === 1,
         f: msg.f === 1 && finite(msg.y) && finite(msg.p),
         y: finite(msg.y) ? msg.y : 0,
         p: finite(msg.p) ? clamp(msg.p, PITCH_MIN, PITCH_MAX) : 0,
@@ -116,10 +119,9 @@ export class Room {
 
   broadcast() {
     const g = this.game;
-    // A disguise that has dropped says that this is a player, but nothing says which one.
+    // nothing here says which of them are players
     const birds = [...g.pigeonList].sort((a, b) => a.id - b.id)
-      .map((p) => [p.id, visibleLook(p), round(p.x), round(p.y), round(p.z), round(p.yaw % (Math.PI * 2)), visibleState(p),
-        ...(p.charge ? [Math.ceil(p.charge * 20) / 20] : [])]); // everyone can see a laser charging
+      .map((p) => [p.id, outfitOf(p), round(p.x), round(p.y), round(p.z), round(p.yaw % (Math.PI * 2)), visibleState(p)]);
     const food = g.food.map((f) => [f.id, round(f.x), round(f.z), f.n]);
     const table = [...g.players.values()]
       .map((p) => [p.id, p.name, p.score, p.kills, p.innocents, p.missions])
@@ -133,7 +135,7 @@ export class Room {
         me: {
           ack: c.ack, id: p ? p.id : 0, body: p ? BODY_KEYS.map((k) => p[k]) : null,
           spook: round(pl.spookT), respawn: round(Math.max(0, pl.respawnT)), killedBy: pl.killedBy,
-          ...(m && { mission: { k: m.kind, at: m.place?.kind, x: round(m.x), z: round(m.z), h: m.place?.y1 ?? 0, bird: m.bird, have: round(m.have), need: m.need, there: inPlace(m, p, g) } }),
+          ...(m && { mission: { k: m.kind, x: m.place.x, z: m.place.z, have: round(m.have), need: m.need, t: round(m.t), run: round(m.run ?? 0), there: inPlace(m, p) } }),
         },
       });
       c.events = [];

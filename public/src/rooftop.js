@@ -2,7 +2,7 @@
 // from shared/map.js; anything added here is decoration out of a bird's reach.
 import * as THREE from 'three';
 import { ROOF_X, ROOF_Z } from '../shared/config.js';
-import { LAUNDRY, PARAPET_HEIGHT, SOLIDS, TOWER } from '../shared/map.js';
+import { CROSSES, FUSES, LAUNDRY, PARAPET_HEIGHT, SOLIDS, TOWER } from '../shared/map.js';
 import { makeRng } from '../shared/math.js';
 import { canvasTexture, merge, part } from './geo.js';
 
@@ -45,6 +45,7 @@ export function buildRooftop(scene, { shadowSize = 2048 } = {}) {
   for (const s of SOLIDS) (DRAW[s.kind] || drawBlock)(s, { plain, brick, glow, spinners });
   gutter(plain);
   antennas(plain, glow);
+  for (const f of FUSES) fuseBox(f, plain, glow);
 
   const lit = (geo, mat) => {
     const m = new THREE.Mesh(geo, mat);
@@ -209,7 +210,38 @@ const DRAW = {
     const w = s.hw * 2, d = s.hd * 2;
     plain.push(box(w, s.y1 - 0.16, d, { at: [s.x, (s.y1 - 0.16) / 2, s.z], color: 0xd8412f }), box(w + 0.06, 0.16, d + 0.06, { at: [s.x, s.y1 - 0.08, s.z], color: 0xf6efe2 }));
   },
+  dish(s, { plain, glow }) {
+    const bowl = (r, color) => part(new THREE.SphereGeometry(r, 22, 6, 0, Math.PI * 2, 0, 0.85), { at: [0, -r, 0], rot: [Math.PI, 0, 0], color }).translate(0, r * 2, 0);
+    const up = (g) => g.rotateX(0.75).rotateY(0.7).translate(s.x, 1.32, s.z); // looks up, away from the hut
+    plain.push(
+      tube(s.r, s.r + 0.06, 0.16, { at: [s.x, 0.08, s.z], color: 0x55505f }, 14), tube(0.1, 0.15, 1.2, { at: [s.x, 0.7, s.z], color: 0x8a8296 }, 10),
+      up(bowl(1.12, 0xece7df)), up(tube(0.025, 0.025, 0.75, { at: [0, 0.42, 0], color: 0x55505f }, 6)), up(tube(0.86, 0.86, 0.05, { at: [0, 0.37, 0], color: 0xc9c2b8 }, 22).scale(1, 1, 1)),
+    );
+    glow.push(up(part(new THREE.SphereGeometry(0.07, 8, 6), { at: [0, 0.84, 0], color: 0xff5c48 })));
+  },
+  toolbox(s, { plain, glow }) {
+    const w = s.hw * 2, d = s.hd * 2, long = w > d;
+    plain.push(
+      box(w, 0.3, d, { at: [s.x, 0.15, s.z], color: 0x2467c9 }), box(w + 0.04, 0.05, d + 0.04, { at: [s.x, 0.31, s.z], color: 0x173f80 }),
+      box(long ? w * 0.94 : w * 0.7, 0.1, long ? d * 0.7 : d * 0.94, { at: [s.x, 0.38, s.z], color: 0x2f7ae0 }),
+      box(long ? 0.5 : 0.07, 0.05, long ? 0.07 : 0.5, { at: [s.x, 0.54, s.z], color: 0x22252e }),
+    );
+    for (const k of [-0.22, 0.22]) plain.push(box(0.05, 0.12, 0.05, { at: [s.x + (long ? k : 0), 0.48, s.z + (long ? 0 : k)], color: 0x22252e }));
+    for (const k of [-1, 1]) glow.push(box(long ? 0.12 : w + 0.06, 0.1, long ? d + 0.06 : 0.12, { at: [s.x + (long ? k * w * 0.32 : 0), 0.26, s.z + (long ? 0 : k * d * 0.32)], color: 0xffd34d }));
+  },
 };
+
+function fuseBox({ x, z, yaw }, plain, glow) {
+  const put = (g) => g.rotateY(yaw).translate(x, 0, z);
+  plain.push(
+    put(box(0.86, 1.06, 0.16, { at: [0, 0.98, 0.08], color: 0x3f4654 })), put(box(0.74, 0.94, 0.05, { at: [0, 0.98, 0.18], color: 0xf2c230 })),
+    put(box(0.1, 0.45, 0.1, { at: [0.2, 0.24, 0.06], color: 0x3f4654 })), put(box(0.05, 0.16, 0.05, { at: [0.29, 0.95, 0.22], color: 0x3f4654 })),
+    // a flash of lightning
+    put(box(0.09, 0.3, 0.02, { at: [0.03, 1.1, 0.21], rot: [0, 0, -0.45], color: 0x241b36 })), put(box(0.24, 0.07, 0.02, { at: [0, 0.98, 0.21], rot: [0, 0, 0.25], color: 0x241b36 })),
+    put(box(0.09, 0.3, 0.02, { at: [-0.03, 0.85, 0.21], rot: [0, 0, -0.45], color: 0x241b36 })),
+  );
+  glow.push(put(part(new THREE.SphereGeometry(0.05, 8, 6), { at: [-0.28, 1.36, 0.21], color: 0xff5c48 })));
+}
 
 function gutter(plain) {
   // pipes along the walls, tight to the edge
@@ -350,6 +382,18 @@ function floorTexture() {
       g.beginPath();
       for (let x = 0; x <= w; x += 40) g.lineTo(x, (j * h) / m + rand(-3, 3));
       g.stroke();
+    }
+    // where some missions take place
+    g.lineCap = 'butt';
+    for (const { x, z } of CROSSES) {
+      const cx = (x + ROOF_X) * S, cy = (z + ROOF_Z) * S, r = 0.8 * S;
+      for (const [color, width] of [['rgba(255,241,218,.75)', 25], ['#d3301f', 17]]) {
+        g.strokeStyle = color;
+        g.lineWidth = width;
+        g.beginPath();
+        g.moveTo(cx - r, cy - r); g.lineTo(cx + r, cy + r); g.moveTo(cx + r, cy - r); g.lineTo(cx - r, cy + r);
+        g.stroke();
+      }
     }
     // what pigeons leave behind
     for (let i = 0; i < 240; i++) {

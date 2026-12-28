@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import http from 'node:http';
 import { test } from 'node:test';
 import { WebSocket } from 'ws';
+import { LOOKS } from '../public/shared/config.js';
 import { startServer } from '../server/index.js';
 
 /** A tiny client that remembers the last snapshot. */
@@ -26,9 +27,12 @@ async function until(fn, what) {
 test('two browsers meet in a room, move, and leave', async () => {
   const s = await startServer({ port: 0 });
   try {
-    const a = connect(s.port, 'room=abc&name=Ann'), b = connect(s.port, 'room=ABC&name=Ann');
+    const a = connect(s.port, 'room=abc&name=Ann&hat=5'), b = connect(s.port, 'room=ABC&name=Ann');
     await until(() => a.snap?.phase === 'playing' && b.snap, 'the match');
     assert.deepEqual(a.snap.table.map((r) => r[1]).sort(), ['Ann', 'Ann 2']);
+
+    const outfit = a.snap.birds.find((q) => q[0] === a.snap.me.id)[1];
+    assert.equal(Math.floor(outfit / LOOKS), 5, 'in the hat she asked for');
 
     const x0 = a.snap.me.body.slice(0, 3);
     for (let n = 1; n <= 20; n++) {
